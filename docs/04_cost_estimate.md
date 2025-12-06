@@ -1,4 +1,5 @@
 # Gemini API コスト試算書
+> **依存関係**: 要件定義書（`01_requirements.md`）、Gemini API連携仕様書（`03_gemini_api_integration.md`）
 
 ## 1. トークン数の現実的な見積もり
 

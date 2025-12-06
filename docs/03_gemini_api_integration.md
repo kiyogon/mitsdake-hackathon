@@ -1,4 +1,5 @@
 # Gemini API連携仕様書
+> **依存関係**: 要件定義書（`01_requirements.md`）、基本設計書（`02_architecture.md`）
 
 ## 1. API基本設定
 
