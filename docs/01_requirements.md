@@ -1,4 +1,5 @@
 # 要件定義書
+> **依存関係**: システム名のメモ（`system_name.txt`）、ユーザー基礎情報（`context/user_profile.md`）
 
 ## 1. システム概要
 

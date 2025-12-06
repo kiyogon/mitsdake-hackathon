@@ -1,4 +1,5 @@
 # CLAUDE.md
+> **依存関係**: 要件定義書（`01_requirements.md`）
 
 このファイルはClaude Code (claude.ai/code) がこのリポジトリで作業する際のガイダンスを提供します。
 

@@ -1,3 +1,5 @@
+> **依存関係**: なし（命名メモ単体）
+
 英文タグラインの軸：
 Most Important Tasks, Only Three a Day.
 Your Daily MITs: Only Three.

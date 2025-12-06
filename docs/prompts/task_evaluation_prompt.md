@@ -1,3 +1,6 @@
+# タスク評価プロンプト
+> **依存関係**: 要件定義書（`../01_requirements.md`）、Gemini API連携仕様書（`../03_gemini_api_integration.md`）、ユーザー基礎情報（`../context/user_profile.md`）
+
 あなたは「タスク評価エンジン」です。
 
 与えられたタスク一覧を評価し、
