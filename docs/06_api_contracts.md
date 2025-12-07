@@ -17,7 +17,7 @@ priority: medium
 
 ## バッチ/スケジューラ
 - cron: `0 6 * * *` (Asia/Tokyo)
-- 流れ: 未完了タスク取得 → 50件バッチで順次評価 → TaskScore保存 → DailyOverview再計算 → 通知送信。
+- 流れ: 未完了タスク取得 → 50件バッチで順次評価 → TaskScore保存 → DailyFocus再計算 → 通知送信。
 
 ## データエクスポート
 - tasks.jsonl: Task(status=planned)を1行1タスクで出力。
@@ -29,5 +29,6 @@ priority: medium
 - 設定: 複数カレンダー選択を許可。
 
 ## UI連携ポイント
-- 「今すぐ評価」ボタンは evaluateTasks 手動呼び出しを行い、完了後にホームへ反映。
-- Pull-to-Action(大) も evaluateTasks をトリガーする。
+- 「整理整頓」操作は MemoDocument を読み取り SortingCandidate を生成し、整理結果プレビューに渡す。
+- 「適用」操作は SortingCandidate を Task / KnowledgeItem に反映し、適用済みフラグとトーストを返す。
+- 「今すぐ評価」ボタンは evaluateTasks を手動呼び出し、DailyFocus を再計算してメインに反映する。

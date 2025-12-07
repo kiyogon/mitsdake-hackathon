@@ -11,28 +11,19 @@ priority: medium
 - settings (JSON: 通知ON/OFF、対象カレンダー等)
 - 不変条件: google_account_id はユニーク
 
-### InboxItem
-- id, user_id
-- text, url
-- role_tags[], type_tag, time_tag
-- status: inbox / processed / deleted
-- auto_extracted (project, due_at, time_estimate_min)
-- created_at
-- 不変条件: status=processed の場合 source Task が存在するか archiveに記録
-
 ### Task
 - id, user_id
 - title, detail
+- parent_task (optional)
 - project (例: bandai / x_mobile / seed / egos / private)
 - category (core_work / admin / learning / life / hobby)
 - time_tag (today / this_week / this_month / someday)
-- status (planned / in_progress / done)
+- status (planned / in_progress / waiting / someday / done)
 - due_at, created_at, time_estimate_min
 - energy (high / medium / low)
 - tags[]
-- source_inbox_id
 - completed_at
-- 不変条件: source_inbox_id が存在する場合、InboxItem.user_id と一致する
+- 不変条件: parent_task が存在する場合、同一 user_id であること
 
 ### TaskScore
 - id, user_id, task_id
@@ -45,17 +36,33 @@ priority: medium
 - evaluated_at
 - 不変条件: task_id は Task に存在し、user_id が一致する
 
-### DailyOverview
+### MemoDocument
+- id, user_id
+- body (単一テキスト)
+- boundary_marker (例: "── ここから未整理 ──")
+- unsorted_line_count
+- last_sorted_at
+
+### SortingCandidate
+- id, user_id, memo_document_id
+- kind (task / knowledge / task_update)
+- content_preview
+- target_reference (例: タスクカテゴリや既存タスクID)
+- reason
+- status (pending / applied)
+- created_at, applied_at
+
+### DailyFocus
 - id, user_id
 - date
 - task_ids[3]（今日の3つ）
-- summary_message
+- completed_count (0-3)
 - created_at, updated_at
 - 不変条件: task_ids の要素は Task.user_id と一致し、重複しない
 
 ### KnowledgeItem
 - id, user_id
-- stage: primary / secondary
+- stage: trial / proved
 - title, detail, tags[]
 - source_links[]
 - created_at, updated_at
@@ -73,12 +80,13 @@ priority: medium
 - count
 
 ## 関係性
-- User 1:N InboxItem / Task / KnowledgeItem / ScheduleEvent
+- User 1:N Task / KnowledgeItem / ScheduleEvent / MemoDocument / SortingCandidate / DailyFocus
 - Task 1:1 TaskScore（再評価履歴は別途検討）
-- DailyOverview 1:1 User/Date
-- Task references source InboxItem (0 or 1)
+- DailyFocus 1:1 User/Date
+- SortingCandidate N:1 MemoDocument
 
 ## データ整合ルール
-- 毎朝6:00評価後、TaskScore を更新し DailyOverview を再計算する。
+- 毎朝6:00評価後、TaskScore を更新し DailyFocus を再計算し、3件を提示する。
 - status=done の Task は完了時刻を必須とし、未設定なら保存エラー。
-- TaskScore がない Task は「未評価」としてUIが扱う。
+- MemoDocument の unsorted_line_count は境界より下の行数と一致させる。
+- SortingCandidate.status=applied の場合、適用先(Task/KnowledgeItem)が存在すること。
