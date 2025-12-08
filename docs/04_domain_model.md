@@ -13,13 +13,15 @@ priority: medium
 
 ### Task
 - id, user_id
-- title, detail
+- title, detail, next_step
 - parent_task (optional)
 - project (例: bandai / x_mobile / seed / egos / private)
 - category (core_work / admin / learning / life / hobby)
 - time_tag (today / this_week / this_month / someday)
-- status (planned / in_progress / waiting / someday / done)
-- due_at, created_at, time_estimate_min
+- status (active / waiting / someday / done)
+- due_at, created_at, last_touched_at, estimated_minutes
+- impact_score (静的推定値)、feature_vector { urgency, impact, staleness, effort, blocked } (0〜1スケール想定)
+- pinned_for_today (bool)、excluded_until (date)
 - energy (high / medium / low)
 - tags[]
 - completed_at
@@ -57,6 +59,7 @@ priority: medium
 - date
 - task_ids[3]（今日の3つ）
 - completed_count (0-3)
+- selection_reasons[3]（各タスクの1行理由）
 - created_at, updated_at
 - 不変条件: task_ids の要素は Task.user_id と一致し、重複しない
 
@@ -86,7 +89,8 @@ priority: medium
 - SortingCandidate N:1 MemoDocument
 
 ## データ整合ルール
-- 毎朝6:00評価後、TaskScore を更新し DailyFocus を再計算し、3件を提示する。
+- 毎朝6:00評価後に TaskScore を更新し、表示時にも特徴量ベクトルと今日スコアを再計算して DailyFocus を更新する。今日スコアは静的な impact_score に対し動的要素（締切・放置・ブロック・見積りペナルティ）を合成する。
+- DailyFocus は候補プール足切り（完了除外、待ちは原則除外、実行不能除外）後のランキング＋ガードレール（締切枠確保、合計見積り調整、カテゴリ偏り回避、小粒タスク混在推奨）に基づき task_ids を保持し、selection_reasons を紐付ける。Undo 用に直前の結果を履歴として保持してもよい。
 - status=done の Task は完了時刻を必須とし、未設定なら保存エラー。
 - MemoDocument の unsorted_line_count は境界より下の行数と一致させる。
 - SortingCandidate.status=applied の場合、適用先(Task/KnowledgeItem)が存在すること。
