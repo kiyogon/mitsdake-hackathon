@@ -3,6 +3,10 @@ role: core-spec
 status: active
 priority: high
 
+## このドキュメントに書くこと / 書かないこと
+- 書くこと: 機能要件と受入条件、優先度の分類、ユーザーストーリーに紐づく振る舞い。
+- 書かないこと: 画面デザインの細部、APIのI/O形式、歴史的な決定理由（decision_logに記載）。
+
 ## 記法
 - 重要度: must / should / nice_to_have
 - 受入条件: 具体的に検証できる観点を列挙
