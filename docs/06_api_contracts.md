@@ -3,6 +3,10 @@ role: core-spec
 status: active
 priority: medium
 
+## このドキュメントに書くこと / 書かないこと
+- 書くこと: 外部サービスや内部APIのエンドポイント、入出力スキーマ、スケジューラなどインターフェースの契約事項。
+- 書かないこと: 実装手順や例外ハンドリングのコード詳細、UI文言や画面レイアウト。
+
 ## Gemini タスク評価API
 - エンドポイント: `POST https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent`
 - ヘッダー: `Content-Type: application/json`, `x-goog-api-key: <env>`
