@@ -10,22 +10,18 @@ priority: medium
 ## エンティティ概要
 ### User
 - id
-- google_account_id
 - name
-- settings (JSON: 通知ON/OFF、対象カレンダー等)
-- 不変条件: google_account_id はユニーク
+- note: 単一ユーザー利用を前提とするため、多アカウントや外部認証IDは保持しない。
 
 ### Task
 - id, user_id
 - title, detail, next_step
 - parent_task (optional)
-- project (例: bandai / x_mobile / seed / egos / private)
+- project (例: work / hobby / life)
 - category (core_work / admin / learning / life / hobby)
 - time_tag (today / this_week / this_month / someday)
 - status (active / waiting / someday / done)
 - due_at, created_at, last_touched_at, estimated_minutes
-- impact_score (静的推定値)、feature_vector { urgency, impact, staleness, effort, blocked } (0〜1スケール想定)
-- pinned_for_today (bool)、excluded_until (date)
 - energy (high / medium / low)
 - tags[]
 - completed_at
@@ -41,6 +37,7 @@ priority: medium
 - priority_score (int)
 - evaluated_at
 - 不変条件: task_id は Task に存在し、user_id が一致する
+- 更新タイミング: Task が新規作成・更新されたときに評価モジュールが再計算する
 
 ### MemoDocument
 - id, user_id
@@ -54,7 +51,6 @@ priority: medium
 - kind (task / knowledge / task_update)
 - content_preview
 - target_reference (例: タスクカテゴリや既存タスクID)
-- reason
 - status (pending / applied)
 - created_at, applied_at
 
@@ -63,7 +59,6 @@ priority: medium
 - date
 - task_ids[3]（今日の3つ）
 - completed_count (0-3)
-- selection_reasons[3]（各タスクの1行理由）
 - created_at, updated_at
 - 不変条件: task_ids の要素は Task.user_id と一致し、重複しない
 
@@ -74,27 +69,15 @@ priority: medium
 - source_links[]
 - created_at, updated_at
 
-### ScheduleEvent
-- id, user_id
-- external_source (google_calendar 等)
-- title, start_at, end_at
-- calendar_label
-
-### ExportLog（任意）
-- id, user_id
-- file_path
-- exported_at / imported_at
-- count
-
 ## 関係性
-- User 1:N Task / KnowledgeItem / ScheduleEvent / MemoDocument / SortingCandidate / DailyFocus
-- Task 1:1 TaskScore（再評価履歴は別途検討）
+- User 1:N Task / KnowledgeItem / MemoDocument / SortingCandidate / DailyFocus
+- Task 1:1 TaskScore（履歴を残す場合は別テーブルを検討）
 - DailyFocus 1:1 User/Date
 - SortingCandidate N:1 MemoDocument
 
 ## データ整合ルール
-- 毎朝6:00評価後に TaskScore を更新し、表示時にも特徴量ベクトルと今日スコアを再計算して DailyFocus を更新する。今日スコアは静的な impact_score に対し動的要素（締切・放置・ブロック・見積りペナルティ）を合成する。
-- DailyFocus は候補プール足切り（完了除外、待ちは原則除外、実行不能除外）後のランキング＋ガードレール（締切枠確保、合計見積り調整、カテゴリ偏り回避、小粒タスク混在推奨）に基づき task_ids を保持し、selection_reasons を紐付ける。Undo 用に直前の結果を履歴として保持してもよい。
+- DailyFocus は未完了タスク（status: active/waiting/someday）から今日スコアを計算して task_ids を保持する。スコアは06_api_contractsの
+  評価モジュールに従う。
 - status=done の Task は完了時刻を必須とし、未設定なら保存エラー。
 - MemoDocument の unsorted_line_count は境界より下の行数と一致させる。
 - SortingCandidate.status=applied の場合、適用先(Task/KnowledgeItem)が存在すること。
