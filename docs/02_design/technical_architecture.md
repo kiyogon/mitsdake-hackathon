@@ -1,8 +1,12 @@
-# アーキテクチャ（Vercel + Supabase Realtime 前提）
-role: architecture
+---
+role: design
 status: draft
-priority: medium
-depends_on: 01_spec/requirements.md, 02_design/domain_model.md, 02_design/api_contracts.md
+depends_on:
+  - 01_spec/requirements.md
+  - 02_design/domain_model.md
+  - 02_design/api_contracts.md
+---
+# アーキテクチャ（Vercel + Supabase Realtime 前提）
 
 ## このドキュメントに書くこと / 書かないこと
 - 書くこと: Vercel 上のフロント/BFF と Supabase（Postgres + Realtime）で構成するデプロイ方針、責務分割、同期の仕組み。

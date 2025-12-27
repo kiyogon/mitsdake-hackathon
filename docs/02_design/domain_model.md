@@ -1,8 +1,11 @@
-# ドメインモデル
-role: core-spec
+---
+role: design
 status: active
-priority: medium
-depends_on: 01_spec/glossary.md, 01_spec/requirements.md
+depends_on:
+  - 01_spec/glossary.md
+  - 01_spec/requirements.md
+---
+# ドメインモデル
 
 ## このドキュメントに書くこと / 書かないこと
 - 書くこと: ドメインエンティティの一覧と属性、不変条件、関連の整理。実装に依存しないデータモデルの定義。

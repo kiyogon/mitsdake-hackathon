@@ -1,20 +1,19 @@
-# AGENTS.md
-role: agent-guide
+---
+role: guide
 status: active
 priority: medium
+depends_on: []
+---
+# AGENTS.md
 
 ## 目的
 - このリポジトリで作業するAI/人間のための短いガイド。
 
 ## 参照順（矛盾時）
-- docs/01_spec/overview.md の「ドキュメント優先順位」に従う。
+- `DOCS_INDEX.md` の「参照順（矛盾時）」に従う。
 
 ## ドキュメントの役割
-- 仕様: docs/01_spec/*
-- 設計: docs/02_design/*
-- 実装計画: docs/04_impl/implementation_plan.md
-- テスト計画: docs/05_test/test_plan.md
-- 決定ログ: docs/90_decisions/decision_log.md
+- `DOCS_INDEX.md` を参照する。
 
 ## 主要な正規値
 - Task.status: active / waiting / someday / done

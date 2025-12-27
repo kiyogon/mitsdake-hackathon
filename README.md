@@ -2,18 +2,6 @@
 
 迷いなく「次の一手」を選べる3タスク集中型アプリ
 
-## ディレクトリ構造
-
-| ディレクトリ | 内容 |
-|-------------|------|
-| `docs/` | 仕様書・設計書 → [docs/README.md](docs/README.md) |
-| `supabase/` | DB設定・マイグレーション → [supabase/README.md](supabase/README.md) |
-| `app/` | Next.js App Router（実装時に作成） |
-| `components/` | Reactコンポーネント（実装時に作成） |
-| `lib/` | ユーティリティ・共通ロジック（実装時に作成） |
-
-※ `src/` ディレクトリは使用しない（Next.js のルート直下構成を採用）
-
 ## セットアップ
 
 1. Supabase CLI をインストール
@@ -45,4 +33,5 @@ supabase db push     # DBマイグレーション適用
 
 ## ドキュメント
 
-詳細は [CLAUDE.md](CLAUDE.md) を参照（AI向けの技術ガイド）
+- 全体像: [DOCS_INDEX.md](DOCS_INDEX.md)
+- AI向け技術ガイド: [CLAUDE.md](CLAUDE.md)

@@ -1,7 +1,11 @@
-# 実装計画
-role: implementation-plan
+---
+role: plan
 status: draft
-priority: low
-depends_on: 01_spec/requirements.md, 02_design/basic_design.md, 02_design/technical_architecture.md
+depends_on:
+  - 01_spec/requirements.md
+  - 02_design/basic_design.md
+  - 02_design/technical_architecture.md
+---
+# 実装計画
 
 - （現在なし）

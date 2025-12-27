@@ -1,8 +1,11 @@
-# 機能要件
-role: core-spec
+---
+role: spec
 status: active
-priority: high
-depends_on: 01_spec/overview.md, 01_spec/glossary.md
+depends_on:
+  - 01_spec/overview.md
+  - 01_spec/glossary.md
+---
+# 機能要件
 
 ## このドキュメントに書くこと / 書かないこと
 - 書くこと: 機能要件と受入条件、ユーザーストーリーに紐づく振る舞い。

@@ -1,8 +1,10 @@
-# 基本設計書
+---
 role: design
 status: active
-priority: medium
-depends_on: 01_spec/requirements.md
+depends_on:
+  - 01_spec/requirements.md
+---
+# 基本設計書
 
 > **参照**: 要件定義書（`01_spec/requirements.md`）
 

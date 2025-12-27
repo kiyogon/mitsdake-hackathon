@@ -1,8 +1,10 @@
-# 非機能要件・制約
-role: core-spec
+---
+role: spec
 status: active
-priority: low
-depends_on: 01_spec/overview.md
+depends_on:
+  - 01_spec/overview.md
+---
+# 非機能要件・制約
 
 ## このドキュメントに書くこと / 書かないこと
 - 書くこと: 個人開発として最低限守る運用・対応ブラウザなどの非機能的な枠組み。

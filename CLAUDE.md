@@ -79,35 +79,11 @@ Guardrails:
 
 ## Documentation Structure
 
-```
-docs/
-├── 01_spec/          # Requirements (what to build)
-│   ├── overview.md
-│   ├── glossary.md
-│   ├── requirements.md
-│   ├── constraints.md
-│   └── use_cases.md
-├── 02_design/        # Design (how to build)
-│   ├── domain_model.md
-│   ├── basic_design.md
-│   ├── detailed_design.md
-│   ├── ui_flows.md
-│   ├── api_contracts.md
-│   └── technical_architecture.md
-├── 03_prompts/       # AI evaluation prompts
-├── 04_impl/          # Implementation plan
-├── 05_test/          # Test plan
-└── 90_decisions/     # Decision log
-
-supabase/             # Database (see supabase/README.md)
-├── config.toml
-├── migrations/
-└── README.md
-```
+See `DOCS_INDEX.md` for the full structure and file roles.
 
 ## Documentation Priority
 
-When specs conflict, follow the order defined in `docs/01_spec/overview.md`.
+When specs conflict, follow the order defined in `DOCS_INDEX.md`.
 
 ## UI Constraints (REQ-001)
 

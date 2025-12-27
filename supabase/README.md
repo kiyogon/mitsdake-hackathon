@@ -1,8 +1,11 @@
-# Supabase Guide
-role: infra-guide
+---
+role: guide
 status: active
-priority: medium
-depends_on: docs/02_design/domain_model.md, docs/02_design/technical_architecture.md
+depends_on:
+  - docs/02_design/domain_model.md
+  - docs/02_design/technical_architecture.md
+---
+# Supabase Guide
 
 ## 方針
 - Supabase Postgres を唯一のデータソースとし、スキーマは migrations/ で管理する。

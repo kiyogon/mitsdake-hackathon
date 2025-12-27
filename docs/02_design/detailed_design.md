@@ -1,8 +1,12 @@
-# 詳細設計書
-role: detailed-design
+---
+role: design
 status: active
-priority: low
-depends_on: 02_design/basic_design.md, 02_design/domain_model.md, 02_design/api_contracts.md
+depends_on:
+  - 02_design/basic_design.md
+  - 02_design/domain_model.md
+  - 02_design/api_contracts.md
+---
+# 詳細設計書
 
 > **参照**: 基本設計書（`02_design/basic_design.md`）
 

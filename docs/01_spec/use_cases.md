@@ -1,8 +1,12 @@
-# ユースケース詳細
-role: supporting-spec
+---
+role: spec
 status: active
-priority: medium
-depends_on: 01_spec/requirements.md, 02_design/ui_flows.md, 02_design/domain_model.md
+depends_on:
+  - 01_spec/requirements.md
+  - 02_design/ui_flows.md
+  - 02_design/domain_model.md
+---
+# ユースケース詳細
 
 ## このドキュメントに書くこと / 書かないこと
 - 書くこと: 詳細なユースケース、基本フロー、例外/代替フロー、事後条件、関連REQの明示。

@@ -1,8 +1,13 @@
-# 重要な決定ログ
-role: adr-log
+---
+role: decision
 status: active
-priority: reference
-depends_on: 01_spec/overview.md, 01_spec/requirements.md, 02_design/domain_model.md, 02_design/technical_architecture.md
+depends_on:
+  - 01_spec/overview.md
+  - 01_spec/requirements.md
+  - 02_design/domain_model.md
+  - 02_design/technical_architecture.md
+---
+# 重要な決定ログ
 
 ## このドキュメントに書くこと / 書かないこと
 - 書くこと: 意思決定の記録と日付、理由の要約、参照先ドキュメント。

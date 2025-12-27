@@ -1,8 +1,12 @@
-# API・インターフェース契約
-role: core-spec
+---
+role: design
 status: active
-priority: medium
-depends_on: 01_spec/requirements.md, 02_design/domain_model.md, 02_design/technical_architecture.md
+depends_on:
+  - 01_spec/requirements.md
+  - 02_design/domain_model.md
+  - 02_design/technical_architecture.md
+---
+# API・インターフェース契約
 
 ## このドキュメントに書くこと / 書かないこと
 - 書くこと: 内部サービスや評価モジュールのエンドポイント、入出力スキーマ、スケジューラなどインターフェースの契約事項。

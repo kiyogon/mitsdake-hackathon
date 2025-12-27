@@ -1,8 +1,12 @@
-# 画面・フロー
-role: design-guide
+---
+role: design
 status: active
-priority: medium
-depends_on: 01_spec/glossary.md, 01_spec/requirements.md, 02_design/domain_model.md
+depends_on:
+  - 01_spec/glossary.md
+  - 01_spec/requirements.md
+  - 02_design/domain_model.md
+---
+# 画面・フロー
 
 ## このドキュメントに書くこと / 書かないこと
 - 書くこと: 画面構成、UIコンポーネントの振る舞い、ユーザー導線やフローの具体例。

@@ -1,7 +1,11 @@
-# タスク評価プロンプト
+---
 role: prompt
 status: active
-priority: low (仕様は01_spec/requirements.md と 02_design/api_contracts.md を優先)
+depends_on: []
+---
+# タスク評価プロンプト
+
+> 仕様は01_spec/requirements.md と 02_design/api_contracts.md を優先
 
 ## このドキュメントに書くこと / 書かないこと
 - 書くこと: プロンプトの目的、入出力スキーマ、モデル設定、スコア算出ルールなど生成に必要な指示。

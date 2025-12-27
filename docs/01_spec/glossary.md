@@ -1,8 +1,10 @@
-# 用語集
-role: glossary
+---
+role: spec
 status: active
-priority: medium
-depends_on: 01_spec/overview.md
+depends_on:
+  - 01_spec/overview.md
+---
+# 用語集
 
 ## このドキュメントに書くこと / 書かないこと
 - 書くこと: プロダクトで使う専門用語の定義、具体例と非例、用語の使い分けルール。
