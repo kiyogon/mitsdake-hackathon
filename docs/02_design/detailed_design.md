@@ -1,180 +1,20 @@
-# 基本設計書
-> **依存関係**: 要件定義書（`01_requirements.md`）
+# 詳細設計書
+role: detailed-design
+status: active
+priority: low
+depends_on: 02_design/basic_design.md, 02_design/domain_model.md, 02_design/api_contracts.md
+
+> **参照**: 基本設計書（`02_design/basic_design.md`）
 
 ## このドキュメントに書くこと / 書かないこと
-- 書くこと: アーカイブ時点の構成やアーキテクチャ案、データやロジックの骨子。
-- 書かないこと: 現行採用済みの設計や最新の技術選定（更新後はdocs直下に反映し、ここは履歴のみ）。
+- 書くこと: 実装に必要な具体例（データ形式、サンプル、擬似コード、設定例）。
+- 書かないこと: 非エンジニア向けの説明や意思決定の背景（基本設計書を参照）。
 
-要件レベルの話は重複を避け、構造・データ・ロジックに集中します。
+## 4. LLM連携フォーマット設計（詳細）
 
-## 1. システム構成
+### 4.1 tasks.jsonl（エクスポート）例
 
-### 1.1 全体アーキテクチャ
-
-#### フロントエンド
-- PWA対応SPA（React/Next.js 想定だが詳細技術はここでは固定しない）
-- モバイルファースト＋レスポンシブ
-
-#### バックエンド
-- REST or GraphQL API
-- 認証（Google OAuth）
-- データストア（ユーザー／タスク／インボックス／ナレッジ／スコア等）
-
-#### 外部サービス
-- Google Calendar API（読み取り専用）
-- Google Gemini API（タスク評価の自動実行）
-
-## 2. 画面設計（改善版）
-
-### 2.1 画面数削減（8画面→4画面）
-
-- **G-01**：ホーム画面（概況＋インボックス入力統合）
-- **G-02**：処理画面（インボックス＋タスク一覧統合）  
-- **G-03**：詳細画面（タスク/ナレッジ共通）
-- **G-04**：設定画面（Googleカレンダー／Gemini API設定／手動評価実行）
-
-### 2.2 ホーム画面（G-01）改善版
-
-```
-┌─────────────────────────────┐
-│ MITSUDAKE        2025.12.01 │
-│                             │
-│ 💭 [今すぐメモ...........] 📎│ ← 常時表示
-│                             │
-│ 今日の3つ ────────────── │
-│ ┌────────────────────────┐ │
-│ │ □ X-mobile仕様書 🐸      │ │ ← ロングプレスで完了
-│ │   90分 dislike:5          │ │
-│ └────────────────────────┘ │
-│                             │
-│ 予定 ────────────────── │
-│ 14:00 バンダイ定例          │
-│                             │
-│ [2分タスク:3] [インボックス:5]│ ← タブ切替
-└─────────────────────────────┘
-```
-
-**特徴：**
-- インボックス入力は常時表示
-- タスクはインライン完了可能
-- 2分タスクとインボックスはタブ切替
-- Pull-to-Actionジェスチャー対応
-
-### 2.3 タスク操作設計（インライン完了）
-
-**ホーム画面でのタスクカード操作：**
-
-```
-        ↑ 上スワイプ
-        詳細を開く（オプション）
-         
-← 左     [タスク]     右 →
- 後で                 完了
-         
-        ↓ 下スワイプ
-        2分タスク化
-```
-
-**ロングプレス完了：**
-- 0.5秒：振動フィードバック
-- 1.0秒：チェックマークアニメーション
-- リリース：完了
-
-**詳細画面（オプション）：**
-- 必要時のみアクセス
-- スコア表示
-- 編集機能
-
-### 2.4 インボックス処理設計（スワイプ処理）
-
-**インボックスタブでのカード処理：**
-- 右スワイプ → タスク化（自動設定）
-- 左スワイプ → 削除（Undo可能）
-- 下スワイプ → someday送り
-- タップ → 詳細編集
-
-**視覚効果：**
-- 全項目が見える（残量確認）
-- 処理済みはスライドアウト
-- 完了時「✨スッキリ！」演出
-
-## 3. データ設計
-
-### 3.1 主なエンティティ
-
-- User
-- InboxItem
-- Task
-- TaskScore（LLM評価結果）
-- KnowledgeItem（一次／二次）
-- DailyOverview（今日の3つ）
-- ScheduleEvent（カレンダー）
-- ExportLog（任意）
-
-### 3.2 エンティティ概要
-#### User
-- id
-- google_account_id
-- name
-- settings（JSON）
-
-#### InboxItem
-- id, user_id
-- text, url
-- role_tags[], type_tag, time_tag
-- created_at
-- status（inbox / processed / deleted）
-- auto_extracted（JSON） ← 自然言語解析結果
-  - project
-  - due_at
-  - time_estimate_min
-
-#### Task
-- id, user_id
-- title, detail
-- project（bandai / x_mobile / seed / egos / private 等）
-- category（core_work / admin / learning / life / hobby）
-- time_tag（today / this_week / this_month / someday）
-- status（planned / in_progress / done）
-- due_at, created_at, time_estimate_min
-- energy（high / medium / low）
-- tags[]
-- source_inbox_id
-- completed_at
-
-#### TaskScore（LLM評価結果）
-- id
-- user_id
-- task_id
-- is_two_minute（bool）
-- impact_score（int, 1〜5）
-- urgency_score（int, 1〜5）
-- dislike_score（int, 1〜5）
-- focus_needed（"high" | "medium" | "low"）
-- priority_score（int）
-- evaluated_at（評価日時）
-
-※ Task と TaskScore は 1:1 を想定（後から再評価する場合は上書き or 履歴を別テーブルに）。
-
-#### DailyOverview
-- id, user_id
-- date
-- task_ids[3]（今日の3つに選ばれたタスクID）
-- summary_message
-- created_at, updated_at
-
-#### ScheduleEvent / KnowledgeItem
-前回設計と同様の粒度で定義（ここでは割愛）
-
-## 4. LLM連携フォーマット設計
-
-### 4.1 tasks.jsonl（エクスポート）
-
-- **対象**：Task テーブルのうち status = planned のレコード
-- **形式**：JSON Lines（1行 = 1タスク）
-
-**1行の構造（例）：**
-
+```json
 {
   "id": "t_001",
   "title": "STキックオフMTGの準備",
@@ -182,7 +22,7 @@
   "project": "x_mobile",
   "category": "core_work",
   "time_tag": "today",
-  "status": "planned",
+  "status": "active",
   "due_at": "2025-12-01T06:00:00Z",
   "created_at": "2025-11-28T03:00:00Z",
   "time_estimate_min": 90,
@@ -190,11 +30,11 @@
   "tags": ["meeting","prep"],
   "source": "inbox_901"
 }
+```
 
-### 4.2 tasks_with_scores JSON（インポート）
+### 4.2 tasks_with_scores JSON（インポート）例
 
-**LLMから返ってくるJSONオブジェクトの構造：**
-
+```json
 {
   "tasks_with_scores": [
     {
@@ -217,18 +57,12 @@
     }
   ]
 }
+```
 
+## 5. ロジック設計（詳細）
 
-**インポート処理：**
-1. id で Task を特定
-2. TaskScore を新規作成 or 上書き
-3. evaluated_at に現在時刻を記録
+### 5.0 自然言語解析ロジック（実装例）
 
-## 5. ロジック設計
-
-### 5.0 自然言語解析ロジック
-
-**入力テキストからの自動抽出：**
 ```javascript
 function parseNaturalLanguage(text) {
   const patterns = {
@@ -245,128 +79,21 @@ function parseNaturalLanguage(text) {
 }
 ```
 
-**時間帯によるSmart Defaults：**
 ```javascript
 function getSmartDefaults(hour) {
   if (hour >= 6 && hour < 9) {
     return { time_tag: 'today', category: 'core_work' };
   } else if (hour >= 18) {
-    return { time_tag: 'tomorrow', category: 'life' };
+    return { time_tag: 'this_week', category: 'life' };
   }
   return { time_tag: 'today', category: lastUsedCategory };
 }
 ```
-### 5.1 「今日最初にやる3つ」の選定ロジック（システム側）
 
-#### 前提
-- Task と TaskScore が結合できる状態になっていること。
-
-#### 対象タスク条件
-- Task.status = "planned"
-- Task.time_tag in ("today", "this_week")
-- TaskScore.is_two_minute = false
-
-#### 手順（疑似アルゴリズム）
-
-1. **対象タスク集合 S を取得**
-
-2. **slot1（カエル枠）の選定**
-   - S1 = { t in S | TaskScore.dislike_score >= 4 }
-   - if S1 が非空なら、slot1_task = argmax( t in S1 ) TaskScore.priority_score
-   - else slot1_task = argmax( t in S ) TaskScore.priority_score
-   - 残り集合 S' = S - {slot1_task}
-
-3. **slot2（仕事フォーカス枠）の選定**
-   - S2 = { t in S' | Task.category = "core_work" }
-   - if S2 が非空なら slot2_task = argmax( t in S2 ) TaskScore.priority_score
-   - else slot2_task = argmax( t in S' ) TaskScore.priority_score
-   - 残り集合 S'' = S' - {slot2_task}
-
-4. **slot3（チャレンジ／ライフ枠）の選定**
-   - S3 = { t in S'' | Task.category in ("learning","life") }
-   - if S3 が非空なら slot3_task = argmax( t in S3 ) TaskScore.priority_score
-   - else slot3_task = argmax( t in S'' ) TaskScore.priority_score
-
-5. **DailyOverview の更新**
-   - DailyOverview.date = 今日 のレコードを作成／更新
-   - task_ids = [slot1_task.id, slot2_task.id, slot3_task.id] を保存
-
-**重要な方針：**
-- このロジックはバックエンド側に実装
-- LLMの中では一切選定しない
-- 選定ルールの変更はコード修正のみで完結
-
-### 5.2 2分タスクリスト
-
-#### 対象
-- Task.status = "planned"
-- TaskScore.is_two_minute = true
-
-#### ソート
-- TaskScore.priority_score 降順
-- 上位 N 件（例：10件）を「2分タスク」一覧として表示
-
-## 6. 外部連携設計
-
-### 6.1 Googleカレンダー
-
-#### 認証
-- OAuth 2.0
-- 設定画面で取得対象カレンダーと役割タグを紐付け
-
-#### 概況画面表示時の処理
-1. 対象日（today）の予定を全カレンダーから取得／キャッシュ
-2. ScheduleEvent として保存（またはメモリキャッシュ）
-
-### 6.2 Gemini APIタスク評価（自動実行フロー）
-
-1. 毎朝6:00にバッチ処理が自動起動
-2. システムが Task テーブルから status = "planned" のタスクを抽出
-3. タスクリストをGemini API (gemini-1.5-flash推奨) に送信
-4. プロンプトテンプレートに基づいて評価を実行
-5. Gemini APIから評価結果を受信し、TaskScore テーブルに保存
-6. 「今日の3つ」選定ロジックを自動実行
-7. ユーザーが概況画面を開くと、最新の「今日の3つ」が表示される
-8. オプション：プッシュ通知でユーザーにお知らせ
-
-### 6.3 手動評価実行
-
-1. 設定画面から「今すぐ評価」ボタンを押下
-2. 上記の自動実行フローと同じ処理を即座に実行
-3. 評価完了後、画面に完了メッセージを表示
-
-### 6.4 エラーハンドリング
-
-#### Gemini API呼び出し失敗時
-- 前回の評価スコアを維持
-- エラーログを記録
-- ユーザーに再試行を促す通知
-
-#### APIクォータ超過時
-- 翌日まで自動評価を停止
-- 手動でのエクスポート/インポート機能へ誘導
-
-## 7. インタラクション設計
-
-### 7.1 ジェスチャー定義
-
-**スワイプ：**
-- 闾値: 50px
-- 速度: 300ms以内
-- フィードバック: 軽い振動
-
-**ロングプレス：**
-- 闾値: 500ms
-- 段階: 500ms(振動) → 1000ms(完了)
-
-**Pull-to-Action：**
-- 50px: リロード
-- 100px: インボックス入力
-- 150px: Gemini再評価
+## 7. インタラクション設計（詳細）
 
 ### 7.2 アニメーション
 
-**完了演出：**
 ```css
 @keyframes complete {
   0% { transform: scale(1); }
@@ -375,48 +102,7 @@ function getSmartDefaults(hour) {
 }
 ```
 
-## 8. API設計
-
-### 8.1 RESTful API エンドポイント
-
-**認証関連**
-- `POST /api/auth/google` - Google OAuth認証
-- `POST /api/auth/refresh` - トークンリフレッシュ
-- `POST /api/auth/logout` - ログアウト
-
-**インボックス関連**
-- `GET /api/inbox` - インボックス一覧取得
-- `POST /api/inbox` - インボックスアイテム追加
-- `PUT /api/inbox/:id` - インボックスアイテム更新
-- `DELETE /api/inbox/:id` - インボックスアイテム削除
-- `POST /api/inbox/:id/process` - タスク化/ナレッジ化処理
-
-**タスク関連**
-- `GET /api/tasks` - タスク一覧取得
-- `GET /api/tasks/:id` - タスク詳細取得
-- `POST /api/tasks` - タスク作成
-- `PUT /api/tasks/:id` - タスク更新
-- `DELETE /api/tasks/:id` - タスク削除
-- `POST /api/tasks/:id/complete` - タスク完了
-- `POST /api/tasks/evaluate` - Gemini API評価実行（手動）
-
-**今日の3つ関連**
-- `GET /api/daily-overview` - 今日の3つ取得
-- `POST /api/daily-overview/regenerate` - 今日の3つ再生成
-
-**ナレッジ関連**
-- `GET /api/knowledge` - ナレッジ一覧取得
-- `POST /api/knowledge` - ナレッジ作成
-- `PUT /api/knowledge/:id` - ナレッジ更新
-- `DELETE /api/knowledge/:id` - ナレッジ削除
-
-**カレンダー関連**
-- `GET /api/calendar/events` - カレンダーイベント取得
-- `POST /api/calendar/sync` - カレンダー同期
-
-**エクスポート/インポート**
-- `GET /api/export/tasks` - タスクエクスポート（JSONL）
-- `POST /api/import/scores` - スコアインポート
+## 8. API設計（詳細）
 
 ### 8.2 レスポンス形式
 
@@ -444,11 +130,10 @@ function getSmartDefaults(hour) {
 }
 ```
 
-## 9. 状態管理設計
+## 9. 状態管理設計（詳細）
 
-### 9.1 クライアント側状態管理
+### 9.1 クライアント側状態管理（例）
 
-**グローバル状態（Redux/Zustand想定）**
 ```typescript
 interface AppState {
   // 認証
@@ -486,7 +171,7 @@ interface AppState {
 }
 ```
 
-### 9.2 ローカルストレージ活用
+### 9.2 ローカルストレージ活用（例）
 
 ```typescript
 // オフライン対応のためのキャッシュ戦略
@@ -505,9 +190,9 @@ const cacheStrategy = {
 };
 ```
 
-## 10. パフォーマンス最適化
+## 10. パフォーマンス最適化（詳細）
 
-### 10.1 レンダリング最適化
+### 10.1 レンダリング最適化（例）
 
 ```typescript
 // 仮想スクロール実装
@@ -533,7 +218,7 @@ const TaskCard = React.memo(({ task, onComplete }) => {
 });
 ```
 
-### 10.2 データ取得最適化
+### 10.2 データ取得最適化（例）
 
 ```typescript
 // SWR/React Query による自動キャッシュ
@@ -561,9 +246,9 @@ const completeTask = async (taskId: string) => {
 };
 ```
 
-## 11. エラーハンドリング設計
+## 11. エラーハンドリング設計（詳細）
 
-### 11.1 エラー分類と対応
+### 11.1 エラー分類と対応（例）
 
 ```typescript
 enum ErrorType {
@@ -594,7 +279,7 @@ const errorHandlers: Record<ErrorType, (error: AppError) => void> = {
 };
 ```
 
-### 11.2 リトライ戦略
+### 11.2 リトライ戦略（例）
 
 ```typescript
 const retryWithExponentialBackoff = async (
@@ -697,9 +382,9 @@ self.addEventListener('fetch', event => {
 }
 ```
 
-## 13. セキュリティ設計
+## 13. セキュリティ設計（詳細）
 
-### 13.1 認証・認可
+### 13.1 認証・認可（例）
 
 ```typescript
 // JWT検証ミドルウェア
@@ -729,7 +414,7 @@ const rateLimiter = rateLimit({
 });
 ```
 
-### 13.2 データ保護
+### 13.2 データ保護（例）
 
 ```typescript
 // 暗号化設定
@@ -768,9 +453,9 @@ const encryptPII = (data: string): EncryptedData => {
 };
 ```
 
-## 14. デプロイメント設計
+## 14. デプロイメント設計（詳細）
 
-### 14.1 インフラ構成
+### 14.1 インフラ構成（例）
 
 ```yaml
 # docker-compose.yml
@@ -815,7 +500,7 @@ volumes:
   postgres_data:
 ```
 
-### 14.2 CI/CD パイプライン
+### 14.2 CI/CD パイプライン（例）
 
 ```yaml
 # .github/workflows/deploy.yml
@@ -850,9 +535,9 @@ jobs:
           kubectl set image deployment/mitsudake app=registry.example.com/mitsudake:${{ github.sha }}
 ```
 
-## 15. テスト戦略
+## 15. テスト戦略（詳細）
 
-### 15.1 ユニットテスト
+### 15.1 ユニットテスト（例）
 
 ```typescript
 // タスク優先度計算のテスト
@@ -874,7 +559,7 @@ describe('TaskPriorityCalculator', () => {
 });
 ```
 
-### 15.2 E2Eテスト
+### 15.2 E2Eテスト（例）
 
 ```typescript
 // Playwright による E2E テスト
@@ -897,9 +582,9 @@ test('complete task workflow', async ({ page }) => {
 });
 ```
 
-## 16. 監視・ログ設計
+## 16. 監視・ログ設計（詳細）
 
-### 16.1 アプリケーションログ
+### 16.1 アプリケーションログ（例）
 
 ```typescript
 // ログレベル定義
@@ -933,7 +618,7 @@ const logger = {
 };
 ```
 
-### 16.2 メトリクス収集
+### 16.2 メトリクス収集（例）
 
 ```typescript
 // パフォーマンスメトリクス
@@ -963,17 +648,17 @@ const metrics = {
 
 ## 17. データベース設計詳細
 
-### 17.1 インデックス設計
+### 17.1 インデックス設計（例）
 
 ```sql
 -- パフォーマンス最適化のためのインデックス
 CREATE INDEX idx_tasks_user_status ON tasks(user_id, status);
-CREATE INDEX idx_tasks_time_tag ON tasks(time_tag) WHERE status = 'planned';
+CREATE INDEX idx_tasks_time_tag ON tasks(time_tag) WHERE status IN ('active', 'waiting', 'someday');
 CREATE INDEX idx_inbox_user_created ON inbox_items(user_id, created_at DESC);
 CREATE INDEX idx_scores_task_evaluated ON task_scores(task_id, evaluated_at DESC);
 ```
 
-### 17.2 マイグレーション戦略
+### 17.2 マイグレーション戦略（例）
 
 ```typescript
 // Knex.js マイグレーション例
@@ -984,7 +669,7 @@ exports.up = function(knex) {
       table.uuid('user_id').notNullable();
       table.string('title', 255).notNullable();
       table.text('detail');
-      table.enum('status', ['planned', 'in_progress', 'done']).defaultTo('planned');
+      table.enum('status', ['active', 'waiting', 'someday', 'done']).defaultTo('active');
       table.timestamps(true, true);
       
       table.foreign('user_id').references('users.id').onDelete('CASCADE');
@@ -995,21 +680,3 @@ exports.down = function(knex) {
   return knex.schema.dropTable('tasks');
 };
 ```
-
-## 18. 総括
-
-本基本設計書では、MITSUDAKEシステムの技術的な実装詳細を包括的に定義しました。
-
-**設計の核心：**
-- 心理的壁を最小化するUI/UX（3秒保存、5秒処理、1秒完了）
-- Gemini APIによる自動評価で判断疲れを解消
-- PWA技術によるネイティブアプリ同等の体験
-- 堅牢なエラーハンドリングとオフライン対応
-
-**次のステップ：**
-1. プロトタイプ実装（2週間）
-2. ユーザビリティテスト（1週間）
-3. フィードバック反映と改善（1週間）
-4. 本番環境構築とデプロイ（1週間）
-
-この設計に基づいて実装を進めることで、「思いついたことを気軽に記録し、AIが最適な順番を提案する」という価値を実現できます。

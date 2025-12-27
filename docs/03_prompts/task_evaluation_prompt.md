@@ -1,7 +1,7 @@
 # タスク評価プロンプト
 role: prompt
 status: active
-priority: low (仕様は02_requirements/06_api_contractsを優先)
+priority: low (仕様は01_spec/requirements.md と 02_design/api_contracts.md を優先)
 
 ## このドキュメントに書くこと / 書かないこと
 - 書くこと: プロンプトの目的、入出力スキーマ、モデル設定、スコア算出ルールなど生成に必要な指示。
@@ -9,10 +9,10 @@ priority: low (仕様は02_requirements/06_api_contractsを優先)
 
 ## 目的
 - 未完了タスクをGoogle Geminiで評価し、優先度算出に必要なスコアを得る。
-- 関連要件: REQ-009（LLM評価）、REQ-006（ホーム表示）、REQ-011（入出力）。
+- 関連: 01_spec/requirements.md の REQ-002、02_design/api_contracts.md
 
 ## 入力スキーマ
-- tasks: status=planned のタスク配列
+- tasks: status=active / waiting / someday のタスク配列
   - 各項目: id, title, detail, project, category, time_tag, status, due_at, created_at, time_estimate_min, energy, tags, source(optional)
 - userContext (任意): recentCompletionRate, preferredCategories
 - evaluationDate: ISO8601

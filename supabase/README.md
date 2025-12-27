@@ -1,11 +1,11 @@
-# Migration Guide (Supabase Postgres)
-role: migration-guide
-status: draft
+# Supabase Guide
+role: infra-guide
+status: active
 priority: medium
-depends_on: docs/04_domain_model.md, docs/08_architecture.md
+depends_on: docs/02_design/domain_model.md, docs/02_design/technical_architecture.md
 
 ## 方針
-- Supabase Postgres を唯一のデータソースとし、スキーマは migrations ディレクトリで管理する。
+- Supabase Postgres を唯一のデータソースとし、スキーマは migrations/ で管理する。
 - Realtime はテーブルの変更を購読するため、DDL 変更時は購読設定の確認を行う。
 - 本番/開発ともに同一スキーマを前提とし、`supabase` CLI で適用する。
 
@@ -18,13 +18,16 @@ depends_on: docs/04_domain_model.md, docs/08_architecture.md
 - `.env`（アプリ用）に Supabase URL/Anon/Service Role を設定。
 - `SUPABASE_DB_URL`（ローカルで直接 psql したい場合の接続文字列。管理コンソールで取得）。
 
-## ディレクトリ構成（例）
-- `migration/` … この README と手順
-- `supabase/` … Supabase CLI 標準のプロジェクトルート
-  - `supabase/migrations/` … SQL DDL（自動生成・手書き両方可）
-  - `supabase/seed.sql` … 初期データ（任意）
+## ディレクトリ構成
+```
+supabase/
+├── README.md        # このファイル
+├── config.toml      # Supabase CLI 設定
+├── migrations/      # SQL DDL（自動生成・手書き両方可）
+└── seed.sql         # 初期データ（任意）
+```
 
-## 代表テーブル（docs/04_domain_model.md より）
+## 代表テーブル（docs/02_design/domain_model.md より）
 - users (単一ユーザー想定だが Supabase 既定を利用可)
 - tasks, task_scores
 - memo_documents, sorting_candidates
@@ -32,14 +35,12 @@ depends_on: docs/04_domain_model.md, docs/08_architecture.md
 - knowledge_items
 
 ## よく使うコマンド
-- ローカルに pull（最新スキーマ取得）  
-  `supabase db pull`
-- 変更を push（ローカル→リモート反映）  
-  `supabase db push`
-- 新しい migration を作成（SQL 雛形生成）  
-  `supabase migration new <name>`
-- ローカルで DB を起動（不要なら省略）  
-  `supabase start`
+```bash
+supabase db pull              # 最新スキーマ取得
+supabase db push              # 変更を本番反映
+supabase migration new <name> # 新規マイグレーション作成
+supabase start                # ローカルDB起動
+```
 
 ## 運用フロー（推奨）
 1. `supabase db pull` で最新を取得（衝突防止）。

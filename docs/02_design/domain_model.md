@@ -2,7 +2,7 @@
 role: core-spec
 status: active
 priority: medium
-depends_on: 01_glossary.md, 02_requirements.md
+depends_on: 01_spec/glossary.md, 01_spec/requirements.md
 
 ## このドキュメントに書くこと / 書かないこと
 - 書くこと: ドメインエンティティの一覧と属性、不変条件、関連の整理。実装に依存しないデータモデルの定義。
@@ -11,8 +11,10 @@ depends_on: 01_glossary.md, 02_requirements.md
 ## エンティティ概要
 ### User
 - id
+- google_account_id (optional)
 - name
-- note: 単一ユーザー利用を前提とするため、多アカウントや外部認証IDは保持しない。
+- settings (JSON, optional)
+- note: 単一ユーザー利用を前提とし、認証用途の外部ID（Google OAuth）を保持する。
 
 ### Task
 - id, user_id
@@ -38,7 +40,7 @@ depends_on: 01_glossary.md, 02_requirements.md
 - priority_score (int)
 - evaluated_at
 - 不変条件: task_id は Task に存在し、user_id が一致する
-- 更新タイミング: Task が新規作成・更新されたときに評価モジュールが再計算する
+- 更新タイミング: ユーザーの明示操作で評価モジュールが再計算する
 
 ### MemoDocument
 - id, user_id
@@ -77,8 +79,7 @@ depends_on: 01_glossary.md, 02_requirements.md
 - SortingCandidate N:1 MemoDocument
 
 ## データ整合ルール
-- DailyFocus は未完了タスク（status: active/waiting/someday）から今日スコアを計算して task_ids を保持する。スコアは06_api_contractsの
-  評価モジュールに従う。
+- DailyFocus は未完了タスク（status: active/waiting/someday）から今日スコアを計算して task_ids を保持する。スコアは `02_design/api_contracts.md` の評価モジュールに従う。
 - status=done の Task は完了時刻を必須とし、未設定なら保存エラー。
 - MemoDocument の unsorted_line_count は境界より下の行数と一致させる。
 - SortingCandidate.status=applied の場合、適用先(Task/KnowledgeItem)が存在すること。

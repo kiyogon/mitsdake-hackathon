@@ -3,25 +3,31 @@ role: index
 status: active
 priority: medium
 
-> 物理パスはすべて `docs/` 直下（または1階層のフォルダ）にあります。カテゴリは論理的な親、箇条書きが子です。
+> 物理パスは `docs/` 直下のカテゴリフォルダに配置します。カテゴリは論理的な親、箇条書きが子です。
 
-## コア仕様
-- 00_overview.md
-- 01_glossary.md
-- 02_requirements.md
-- 03_constraints.md
-- 04_domain_model.md
+## 01_spec（要件定義 / 全員）
+- 01_spec/overview.md
+- 01_spec/glossary.md
+- 01_spec/requirements.md
+- 01_spec/constraints.md
+- 01_spec/use_cases.md
 
-## 設計・インターフェース
-- 05_flows_ui.md
-- 06_api_contracts.md
-- 08_architecture.md
+## 02_design（設計 / 開発者）
+- 02_design/basic_design.md
+- 02_design/detailed_design.md
+- 02_design/domain_model.md
+- 02_design/ui_flows.md
+- 02_design/api_contracts.md
+- 02_design/technical_architecture.md
 
-## プロンプト
-- 07_prompts/*
+## 03_prompts（AI評価 / 開発者）
+- 03_prompts/task_evaluation_prompt.md
 
-## 決定ログ
-- 90_decision_log.md
+## 04_impl（実装計画 / 開発者）
+- 04_impl/implementation_plan.md
 
-## アーカイブ
-- 99_archive/*
+## 05_test（テスト / 開発者・QA）
+- 05_test/test_plan.md
+
+## 90_decisions（決定履歴 / 全員）
+- 90_decisions/decision_log.md

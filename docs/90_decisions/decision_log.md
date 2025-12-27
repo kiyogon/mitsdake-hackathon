@@ -2,7 +2,7 @@
 role: adr-log
 status: active
 priority: reference
-depends_on: 00_overview.md, 02_requirements.md, 04_domain_model.md, 08_architecture.md
+depends_on: 01_spec/overview.md, 01_spec/requirements.md, 02_design/domain_model.md, 02_design/technical_architecture.md
 
 ## このドキュメントに書くこと / 書かないこと
 - 書くこと: 意思決定の記録と日付、理由の要約、参照先ドキュメント。
@@ -13,7 +13,8 @@ depends_on: 00_overview.md, 02_requirements.md, 04_domain_model.md, 08_architect
 | 2025-01-XX | 画面ナビは「メイン｜メモ｜タスク｜ナレッジ」の4タブ＋集中モードに統一 | 実装・テスト範囲を明確化し、ストーリーボードと矛盾しないようにするため。 |
 | 2025-01-XX | Task.status は active / waiting / someday / done に限定し、TaskScore を真とする | 状態の食い違いを解消し、評価データの一元化と更新タイミング（作成/更新時）を明確にするため。 |
 | 2025-01-XX | 非機能要件は個人開発として最低限のみ記載し、機能要件を優先 | 過剰なコスト/性能制約を外し、開発負荷を下げるため。 |
-| 2025-01-XX | 外部AI・カレンダー・JSONL入出力などの外部依存をMVPから除外 | コスト・実現性リスクを避け、コア体験に集中するため。 |
+| 2025-01-XX | 外部AI・カレンダー・JSONL入出力などの外部依存をMVPで採用 | コア体験の評価と予定参照を早期に検証するため。 |
 | 2025-01-XX | 「今日3つ」の選定ロジックを明文化し、重み初期値と週次調整手順を採用 | 実装担当が迷わず再現できるよう計算式と学習方法を固定するため。 |
 | 2025-01-XX | 手動ピン/除外や理由表示を廃止し、集中モードの追加情報は明示操作時のみ表示 | 体験のシンプル化と情報過多解消のため。 |
+| 2025-01-XX | 今日の3つは手動更新のみで再計算し、完了時は空き枠のみ補充する | 意図せず更新される不安を避け、ユーザーが変化タイミングを把握できるようにするため。 |
 | 2025-01-XX | デプロイは Vercel（フロント/BFF）＋ Supabase（Postgres + Realtime）を採用し、自前WebSocketサーバは持たない | Realtime で DB変更イベントを配信し、Vercel Functions の制約を回避しながら多デバイス同期を簡素化するため。 |
