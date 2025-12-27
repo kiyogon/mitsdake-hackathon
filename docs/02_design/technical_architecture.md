@@ -3,8 +3,8 @@ role: design
 status: draft
 depends_on:
   - 01_spec/requirements.md
+  - 01_spec/constraints.md
   - 02_design/domain_model.md
-  - 02_design/api_contracts.md
 ---
 # アーキテクチャ（Vercel + Supabase Realtime 前提）
 
@@ -27,7 +27,7 @@ depends_on:
 - リアルタイム: Supabase Realtime で Postgres の変更を WebSocket で配信。クライアントはチャンネル購読でキャッシュを更新。
 
 ## クライアント（フロント）
-- UI: 4タブ＋集中モード（02_design/ui_flows.md）を Next.js + React で実装。SWR/React Query で API キャッシュ管理。
+- UI: 4タブ＋集中モード（02_design/ui_flows.md）を Next.js + React で実装。React Query で API キャッシュ管理。
 - 状態管理: クエリキャッシュ主体。リアルタイムイベントを受信したら該当クエリを無効化または直接パッチする。
 - オフライン: IndexedDB にスナップショットを保存し、オンライン復帰時に差分同期（最終更新時刻優先の単純マージ）。
 - 認証: 単一ユーザー前提なので、フロントは長期トークンを Supabase Client に渡すシンプル運用（厳密なマルチユーザー認可は不要）。

@@ -3,6 +3,8 @@ role: design
 status: active
 depends_on:
   - 01_spec/requirements.md
+  - 02_design/domain_model.md
+  - 02_design/ui_flows.md
 ---
 # 基本設計書
 

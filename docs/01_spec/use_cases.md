@@ -3,8 +3,7 @@ role: spec
 status: active
 depends_on:
   - 01_spec/requirements.md
-  - 02_design/ui_flows.md
-  - 02_design/domain_model.md
+  - 01_spec/glossary.md
 ---
 # ユースケース詳細
 

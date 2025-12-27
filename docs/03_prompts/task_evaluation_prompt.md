@@ -1,7 +1,9 @@
 ---
 role: prompt
 status: active
-depends_on: []
+depends_on:
+  - 01_spec/requirements.md
+  - 02_design/api_contracts.md
 ---
 # タスク評価プロンプト
 

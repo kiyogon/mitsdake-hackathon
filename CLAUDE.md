@@ -1,3 +1,9 @@
+---
+role: guide
+status: active
+depends_on:
+  - docs/README.md
+---
 # CLAUDE.md
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
@@ -79,11 +85,11 @@ Guardrails:
 
 ## Documentation Structure
 
-See `DOCS_INDEX.md` for the full structure and file roles.
+Start with `docs/README.md` for the full structure, roles, and work guide.
 
 ## Documentation Priority
 
-When specs conflict, follow the order defined in `DOCS_INDEX.md`.
+When specs conflict, follow the order defined in `docs/README.md`.
 
 ## UI Constraints (REQ-001)
 

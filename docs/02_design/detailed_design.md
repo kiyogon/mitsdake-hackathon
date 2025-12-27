@@ -225,28 +225,28 @@ const TaskCard = React.memo(({ task, onComplete }) => {
 ### 10.2 データ取得最適化（例）
 
 ```typescript
-// SWR/React Query による自動キャッシュ
+// React Query による自動キャッシュ
 const useTasks = () => {
-  return useSWR('/api/tasks', fetcher, {
-    revalidateOnFocus: false,
-    revalidateOnReconnect: true,
-    dedupingInterval: 60000, // 1分間は重複リクエストしない
+  return useQuery({
+    queryKey: ['tasks'],
+    queryFn: fetcher,
+    staleTime: 60000, // 1分間は再取得しない
+    refetchOnWindowFocus: false,
   });
 };
 
 // 楽観的UI更新
 const completeTask = async (taskId: string) => {
-  // 即座にUIを更新
-  mutate('/api/tasks', (tasks: Task[]) => 
-    tasks.map(t => t.id === taskId ? { ...t, status: 'done' } : t),
-    false
+  const queryClient = useQueryClient();
+  queryClient.setQueryData<Task[]>(['tasks'], (tasks = []) =>
+    tasks.map(t => t.id === taskId ? { ...t, status: 'done' } : t)
   );
-  
+
   // バックグラウンドでAPI実行
   await api.completeTask(taskId);
-  
+
   // 最新データで同期
-  mutate('/api/tasks');
+  await queryClient.invalidateQueries({ queryKey: ['tasks'] });
 };
 ```
 
@@ -522,7 +522,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v3
         with:
-          node-version: '18'
+          node-version: '22.21.1'
       - run: npm ci
       - run: npm test
       - run: npm run lint

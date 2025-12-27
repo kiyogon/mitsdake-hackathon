@@ -1,6 +1,13 @@
+---
+role: guide
+status: active
+depends_on: []
+---
 # MITSUDAKE
 
 迷いなく「次の一手」を選べる3タスク集中型アプリ
+
+> AI（Claude Code など）で作業する場合は [CLAUDE.md](CLAUDE.md) を参照してください。
 
 ## セットアップ
 
@@ -33,5 +40,5 @@ supabase db push     # DBマイグレーション適用
 
 ## ドキュメント
 
-- 全体像: [DOCS_INDEX.md](DOCS_INDEX.md)
+- 全体像/作業ガイド: [docs/README.md](docs/README.md)
 - AI向け技術ガイド: [CLAUDE.md](CLAUDE.md)
