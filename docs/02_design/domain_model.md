@@ -1,6 +1,5 @@
 ---
 role: design
-status: active
 depends_on:
   - 01_spec/glossary.md
   - 01_spec/requirements.md

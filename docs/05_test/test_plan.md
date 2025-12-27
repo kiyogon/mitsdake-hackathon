@@ -1,6 +1,5 @@
 ---
 role: test
-status: draft
 depends_on:
   - 01_spec/requirements.md
   - 02_design/basic_design.md

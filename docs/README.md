@@ -1,6 +1,5 @@
 ---
 role: index
-status: active
 depends_on: []
 ---
 # ドキュメント全体像
@@ -8,7 +7,7 @@ depends_on: []
 ## 目的
 - ディレクトリ構造、各ファイルの役割、参照順の唯一の定義をここに集約する。
 
-## 作業ガイド（旧 AGENTS.md 統合）
+## 作業ガイド
 - 目的: このリポジトリで作業する AI/人間のための短いガイド。
 - 参照順（矛盾時）: 本文末尾の「参照順（矛盾時）」に従う。
 - ドキュメントの役割: 「ドキュメントマップ（docs/）」を参照する。
@@ -35,10 +34,10 @@ depends_on: []
 
 ## メタデータ（必須）
 - すべてのドキュメントは YAML Front Matter を持つ。
-- 必須キー: role / status / depends_on
+- 必須キー: role / depends_on
 - role の値: spec / design / plan / test / prompt / decision / guide / index
 - depends_on がない場合は空配列（`depends_on: []`）を設定する。
-- priority は使用しない。
+- status / priority は使用しない（全ドキュメントがアクティブ前提）。
 
 ### depends_on のパス表記ルール
 - docs/配下のファイル間: `01_spec/requirements.md` のように docs/ を省略した相対パス

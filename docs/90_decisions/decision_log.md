@@ -1,6 +1,5 @@
 ---
 role: decision
-status: active
 depends_on: []
 ---
 # 重要な決定ログ

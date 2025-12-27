@@ -1,6 +1,5 @@
 ---
 role: spec
-status: active
 depends_on: []
 ---
 # プロダクト概要

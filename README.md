@@ -1,6 +1,5 @@
 ---
 role: guide
-status: active
 depends_on: []
 ---
 # MITSUDAKE

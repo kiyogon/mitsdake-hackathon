@@ -1,6 +1,5 @@
 ---
 role: design
-status: active
 depends_on:
   - 02_design/basic_design.md
   - 02_design/domain_model.md

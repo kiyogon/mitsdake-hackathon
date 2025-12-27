@@ -1,6 +1,5 @@
 ---
 role: spec
-status: active
 depends_on:
   - 01_spec/overview.md
   - 01_spec/glossary.md

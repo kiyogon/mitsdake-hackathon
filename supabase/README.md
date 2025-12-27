@@ -1,6 +1,5 @@
 ---
 role: guide
-status: active
 depends_on:
   - docs/02_design/domain_model.md
   - docs/02_design/technical_architecture.md

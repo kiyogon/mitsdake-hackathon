@@ -1,6 +1,5 @@
 ---
 role: design
-status: draft
 depends_on:
   - 01_spec/requirements.md
   - 01_spec/constraints.md
