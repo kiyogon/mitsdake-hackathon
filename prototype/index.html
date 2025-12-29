@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>MITSUDAKE Prototype</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Rounded+Mplus+1c:wght@400;500;600&display=swap');
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      font-family: "Rounded Mplus 1c", "Hiragino Maru Gothic ProN", system-ui, sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      background: #EDE8E0;
+      color: #3D3630;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .phone-frame {
+      width: 375px;
+      height: 100vh;
+      max-height: 812px;
+      margin: 0 auto;
+      background: #FAF8F5;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 0 20px rgba(61, 54, 48, 0.1);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* タブナビ */
+    .tab-nav {
+      display: flex;
+      border-bottom: 1px solid #E5DFD6;
+      background: #EDE8E0;
+      flex-shrink: 0;
+    }
+    .tab-item {
+      flex: 1;
+      padding: 12px 8px;
+      text-align: center;
+      font-size: 14px;
+      font-weight: 500;
+      color: #8B7E74;
+      border: none;
+      background: none;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .tab-item.active {
+      color: #C4785C;
+      border-bottom-color: #C4785C;
+    }
+
+    /* スライダー */
+    .slider {
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+    }
+    .slider-inner {
+      display: flex;
+      height: 100%;
+      transition: transform 0.3s ease;
+    }
+    .screen {
+      flex: 0 0 375px;
+      width: 375px;
+      height: 100%;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    /* ヘッダー */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .header h1 { font-size: 18px; font-weight: 600; color: #3D3630; }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .header-count { font-size: 14px; color: #8B7E74; }
+
+    /* ボタン */
+    .btn {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 16px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      font-family: inherit;
+      transition: filter 0.15s;
+    }
+    .btn:hover { filter: brightness(0.95); }
+    .btn-primary { background: #C4785C; color: #FFFFFF; }
+    .btn-secondary { background: #F5E6DF; color: #C4785C; }
+    .btn-icon {
+      width: 32px; height: 32px;
+      padding: 0;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      background: #F5E6DF;
+      color: #C4785C;
+    }
+
+    /* タスクカード（メイン） */
+    .task-card {
+      background: #F5F1EB;
+      border: 1px solid #E5DFD6;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 12px;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .task-card:hover { border-color: #C4785C; }
+    .task-card.done { opacity: 0.5; }
+    .task-parent { font-size: 12px; color: #8B7E74; margin-bottom: 4px; }
+    .task-title { font-size: 16px; font-weight: 500; color: #3D3630; margin-bottom: 8px; }
+    .task-meta { font-size: 12px; color: #8B7E74; display: flex; gap: 8px; align-items: center; }
+    .due-label {
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 500;
+      background: #EDE8E0;
+      color: #8B7E74;
+    }
+    .due-label.overdue { background: #F5DFDF; color: #C45C5C; }
+    .due-label.today { background: #F5E6DF; color: #C4785C; }
+
+    /* メモ */
+    .memo-info { font-size: 12px; color: #8B7E74; margin-bottom: 8px; }
+    .memo-container { height: calc(100% - 80px); }
+    .memo-textarea {
+      width: 100%;
+      height: 100%;
+      border: 1px solid #E5DFD6;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 14px;
+      line-height: 1.6;
+      resize: none;
+      font-family: inherit;
+      background: #FFFFFF;
+      color: #3D3630;
+    }
+    .memo-textarea::placeholder { color: #B5A99A; }
+    .memo-textarea:focus { outline: none; border-color: #C4785C; }
+
+    /* チップ */
+    .chips {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+    }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      flex-shrink: 0;
+      padding: 6px 12px;
+      border-radius: 16px;
+      font-size: 12px;
+      font-weight: 500;
+      background: #EDE8E0;
+      color: #8B7E74;
+      border: none;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.15s;
+    }
+    .chip.active { background: #F5E6DF; color: #C4785C; }
+    .chip.overdue { background: #F5DFDF; color: #C45C5C; }
+
+    /* タスクリスト */
+    .task-list-item {
+      padding: 12px 0;
+      border-bottom: 1px solid #E5DFD6;
+      cursor: pointer;
+    }
+    .task-list-item:hover { background: #F5F1EB; }
+    .task-list-item.done { opacity: 0.5; }
+    .task-list-title { font-size: 14px; color: #3D3630; margin-bottom: 4px; }
+    .task-list-meta { font-size: 12px; color: #8B7E74; }
+
+    /* ナレッジ */
+    .segment {
+      display: flex;
+      background: #EDE8E0;
+      border-radius: 8px;
+      padding: 4px;
+      margin-bottom: 16px;
+    }
+    .segment-btn {
+      flex: 1;
+      padding: 8px;
+      border: none;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 500;
+      background: transparent;
+      color: #8B7E74;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .segment-btn.active { background: #FAF8F5; color: #C4785C; }
+
+    .knowledge-card {
+      background: #F5F1EB;
+      border: 1px solid #E5DFD6;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 8px;
+    }
+    .knowledge-card.proved { border-left: 3px solid #D4A84B; }
+    .knowledge-title { font-size: 14px; color: #3D3630; margin-bottom: 8px; }
+    .knowledge-tags { display: flex; gap: 4px; margin-bottom: 8px; }
+    .tag {
+      padding: 2px 8px;
+      background: #EDE8E0;
+      border-radius: 4px;
+      font-size: 11px;
+      color: #8B7E74;
+    }
+    .badge-proved {
+      display: inline-block;
+      padding: 2px 6px;
+      font-size: 10px;
+      font-weight: 500;
+      background: #FDF6E3;
+      color: #D4A84B;
+      border-radius: 4px;
+      margin-left: 8px;
+    }
+    .knowledge-actions { display: flex; gap: 8px; }
+    .knowledge-actions button {
+      padding: 4px 12px;
+      font-size: 12px;
+      border: 1px solid #E5DFD6;
+      border-radius: 6px;
+      background: #FAF8F5;
+      color: #3D3630;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .knowledge-actions button:hover { background: #F5E6DF; color: #C4785C; }
+
+    /* ボトムシート */
+    .bottom-sheet {
+      display: none;
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      max-height: 70%;
+      background: #FAF8F5;
+      border-radius: 16px 16px 0 0;
+      box-shadow: 0 -2px 10px rgba(61, 54, 48, 0.08);
+      z-index: 100;
+      overflow-y: auto;
+    }
+    .bottom-sheet.active { display: block; }
+    .bottom-sheet-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px;
+      border-bottom: 1px solid #E5DFD6;
+      position: sticky;
+      top: 0;
+      background: #FAF8F5;
+    }
+    .bottom-sheet-header h2 { font-size: 16px; font-weight: 500; color: #3D3630; }
+    .bottom-sheet-content { padding: 16px; }
+    .close-btn {
+      background: none;
+      border: none;
+      font-size: 20px;
+      cursor: pointer;
+      color: #8B7E74;
+    }
+
+    /* オーバーレイ */
+    .overlay {
+      display: none;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(61, 54, 48, 0.3);
+      z-index: 90;
+    }
+    .overlay.active { display: block; }
+
+    /* フォーム */
+    .form-field { margin-bottom: 12px; }
+    .form-label { font-size: 12px; color: #8B7E74; margin-bottom: 4px; display: block; }
+    .form-input, .form-select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #E5DFD6;
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+      background: #FFFFFF;
+      color: #3D3630;
+    }
+    .form-input::placeholder { color: #B5A99A; }
+    .form-input:focus, .form-select:focus { outline: none; border-color: #C4785C; }
+    .form-actions { display: flex; gap: 8px; margin-top: 16px; }
+    .form-actions .btn { flex: 1; }
+
+    /* 集中モード */
+    .focus-mode {
+      display: none;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: #FAF8F5;
+      z-index: 200;
+      padding: 24px;
+      flex-direction: column;
+    }
+    .focus-mode.active { display: flex; }
+    .focus-close {
+      align-self: flex-start;
+      background: none;
+      border: none;
+      font-size: 24px;
+      color: #8B7E74;
+      cursor: pointer;
+    }
+    .focus-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+    }
+    .focus-parent { font-size: 14px; color: #8B7E74; margin-bottom: 16px; }
+    .focus-title { font-size: 24px; font-weight: 600; color: #3D3630; margin-bottom: 24px; line-height: 1.4; }
+    .focus-details-toggle {
+      font-size: 14px;
+      color: #C4785C;
+      background: none;
+      border: none;
+      cursor: pointer;
+      margin-bottom: 16px;
+      font-family: inherit;
+    }
+    .focus-details {
+      display: none;
+      width: 100%;
+      padding: 16px;
+      background: #F5F1EB;
+      border-radius: 12px;
+      text-align: left;
+      font-size: 14px;
+      color: #3D3630;
+    }
+    .focus-details.active { display: block; }
+    .focus-complete-btn {
+      width: 100%;
+      padding: 16px;
+      font-size: 18px;
+      font-weight: 500;
+      background: #C4785C;
+      color: #FFFFFF;
+      border: none;
+      border-radius: 16px;
+      cursor: pointer;
+      margin-top: auto;
+      font-family: inherit;
+    }
+    .focus-complete-btn:hover { filter: brightness(0.95); }
+
+    /* トースト */
+    .toast {
+      display: none;
+      position: absolute;
+      bottom: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #3D3630;
+      color: #FAF8F5;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-size: 14px;
+      z-index: 300;
+    }
+    .toast.active { display: block; }
+
+    /* メニュー */
+    .menu {
+      display: none;
+      position: absolute;
+      top: 50px;
+      right: 16px;
+      background: #FAF8F5;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(61, 54, 48, 0.1);
+      border: 1px solid #E5DFD6;
+      z-index: 100;
+    }
+    .menu.active { display: block; }
+    .menu-item {
+      padding: 12px 16px;
+      font-size: 14px;
+      cursor: pointer;
+      border: none;
+      background: none;
+      width: 100%;
+      text-align: left;
+      font-family: inherit;
+      color: #3D3630;
+    }
+    .menu-item:hover { background: #F5F1EB; }
+    .menu-item.danger { color: #C45C5C; }
+
+    /* プレビュー候補 */
+    .preview-item {
+      background: #F5F1EB;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 8px;
+    }
+    .preview-label { font-size: 11px; color: #8B7E74; margin-bottom: 4px; }
+    .preview-title { font-size: 14px; color: #3D3630; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <!-- タブナビ -->
+    <nav class="tab-nav">
+      <button class="tab-item active" data-screen="0">メイン</button>
+      <button class="tab-item" data-screen="1">メモ</button>
+      <button class="tab-item" data-screen="2">タスク</button>
+      <button class="tab-item" data-screen="3">ナレッジ</button>
+    </nav>
+
+    <!-- スライダー -->
+    <div class="slider" id="slider">
+      <div class="slider-inner" id="slider-inner">
+        <!-- メイン画面 -->
+        <div class="screen" id="screen-main">
+          <div class="header">
+            <h1>今日やる「3つだけ」</h1>
+            <div class="header-actions">
+              <span class="header-count" id="main-count">0/3</span>
+              <button class="btn btn-icon btn-secondary" onclick="rotateMain()" title="更新">↻</button>
+              <button class="btn btn-icon btn-secondary" onclick="toggleMenu()" title="メニュー">⋯</button>
+            </div>
+          </div>
+          <div id="main-tasks"></div>
+        </div>
+
+        <!-- メモ画面 -->
+        <div class="screen" id="screen-memo">
+          <div class="header">
+            <h1>メモ</h1>
+            <button class="btn btn-primary" onclick="openPreview()">整理整頓</button>
+          </div>
+          <div class="memo-info" id="memo-info"></div>
+          <div class="memo-container">
+            <textarea class="memo-textarea" id="memo-text" oninput="saveMemo()"></textarea>
+          </div>
+        </div>
+
+        <!-- タスク画面 -->
+        <div class="screen" id="screen-tasks">
+          <div class="header">
+            <h1>タスク</h1>
+          </div>
+          <div class="chips" id="priority-chips"></div>
+          <div class="chips" id="category-chips"></div>
+          <div id="task-list"></div>
+        </div>
+
+        <!-- ナレッジ画面 -->
+        <div class="screen" id="screen-knowledge">
+          <div class="header">
+            <h1>ナレッジ</h1>
+          </div>
+          <div class="segment">
+            <button class="segment-btn active" onclick="setKnowledgeTab('trial')">ためし中</button>
+            <button class="segment-btn" onclick="setKnowledgeTab('proved')">使えた</button>
+          </div>
+          <div id="knowledge-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- メニュー -->
+    <div class="menu" id="menu">
+      <button class="menu-item danger" onclick="resetData()">データリセット</button>
+    </div>
+
+    <!-- オーバーレイ -->
+    <div class="overlay" id="overlay" onclick="closeAllSheets()"></div>
+
+    <!-- 整理整頓プレビュー -->
+    <div class="bottom-sheet" id="preview-sheet">
+      <div class="bottom-sheet-header">
+        <h2>整理結果（プレビュー）</h2>
+        <button class="close-btn" onclick="closePreview()">×</button>
+      </div>
+      <div class="bottom-sheet-content">
+        <p style="font-size:12px;color:#888;margin-bottom:12px;">候補</p>
+        <div class="preview-item">
+          <div class="preview-label">→ タスク / 生活</div>
+          <div class="preview-title">USB-Cハブを買う</div>
+          <button class="btn btn-secondary" onclick="addTaskFromPreview('USB-Cハブを買う', '買い物', '生活')">追加</button>
+        </div>
+        <div class="preview-item">
+          <div class="preview-label">→ ナレッジ / ためし中</div>
+          <div class="preview-title">○○について調べる方法</div>
+          <button class="btn btn-secondary" onclick="addKnowledgeFromPreview('○○について調べる方法')">追加</button>
+        </div>
+        <p style="font-size:11px;color:#888;margin-top:12px;">適用しない候補はメモに残ります</p>
+      </div>
+    </div>
+
+    <!-- タスク編集シート -->
+    <div class="bottom-sheet" id="edit-sheet">
+      <div class="bottom-sheet-header">
+        <h2>タスク編集</h2>
+        <button class="close-btn" onclick="closeEditSheet()">×</button>
+      </div>
+      <div class="bottom-sheet-content">
+        <div class="form-field">
+          <label class="form-label">次の一手</label>
+          <input type="text" class="form-input" id="edit-title">
+        </div>
+        <div class="form-field">
+          <label class="form-label">親タスク</label>
+          <input type="text" class="form-input" id="edit-parent">
+        </div>
+        <div class="form-field">
+          <label class="form-label">カテゴリ</label>
+          <input type="text" class="form-input" id="edit-category">
+        </div>
+        <div class="form-field">
+          <label class="form-label">ステータス</label>
+          <select class="form-select" id="edit-status">
+            <option value="active">アクティブ</option>
+            <option value="waiting">待ち</option>
+            <option value="someday">いつか</option>
+            <option value="done">完了</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label">期限</label>
+          <select class="form-select" id="edit-dueType">
+            <option value="overdue">期限超過</option>
+            <option value="today">今日</option>
+            <option value="tomorrow">明日</option>
+            <option value="week">今週</option>
+            <option value="none">なし</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="form-label">見積もり（分）</label>
+          <input type="number" class="form-input" id="edit-estimate">
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-secondary" onclick="closeEditSheet()">キャンセル</button>
+          <button class="btn btn-primary" onclick="saveTask()">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 集中モード -->
+    <div class="focus-mode" id="focus-mode">
+      <button class="focus-close" onclick="closeFocus()">×</button>
+      <div class="focus-content">
+        <div class="focus-parent" id="focus-parent"></div>
+        <div class="focus-title" id="focus-title"></div>
+        <button class="focus-details-toggle" onclick="toggleFocusDetails()">詳細を見る</button>
+        <div class="focus-details" id="focus-details"></div>
+      </div>
+      <button class="focus-complete-btn" onclick="completeTask()">完了した</button>
+    </div>
+
+    <!-- トースト -->
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <script>
+    // ==================== データ ====================
+    const STORAGE_KEY = 'mitsudake_proto_v1';
+
+    const defaultTasks = [
+      { id: 1, title: "企画書の構成を決める", parent: "新規プロジェクト提案", category: "仕事", status: "active", dueType: "today", estimateMin: 30, updatedAt: Date.now() },
+      { id: 2, title: "資料の印刷", parent: "週次ミーティング準備", category: "仕事", status: "active", dueType: "tomorrow", estimateMin: 15, updatedAt: Date.now() },
+      { id: 3, title: "返信メールを書く", parent: "クライアント対応", category: "仕事", status: "active", dueType: "today", estimateMin: 20, updatedAt: Date.now() },
+      { id: 4, title: "領収書をまとめる", parent: "経費精算", category: "生活", status: "waiting", dueType: "week", estimateMin: 10, updatedAt: Date.now() },
+      { id: 5, title: "週末の予定を決める", parent: "プライベート", category: "生活", status: "someday", dueType: "none", estimateMin: 15, updatedAt: Date.now() },
+    ];
+
+    const defaultMemo = `整理済みメモ1
+整理済みメモ2
+── ここから未整理 ──
+新しいアイデア: ○○について調べる
+買い物: USB-Cハブ`;
+
+    const defaultKnowledge = [
+      { id: 1, title: "朝イチで重いタスクをやると集中できる", stage: "trial", tags: ["集中", "習慣"], updatedAt: Date.now() },
+      { id: 2, title: "週次レビューは金曜15時が最適", stage: "proved", tags: ["レビュー", "運用"], updatedAt: Date.now() },
+    ];
+
+    const defaultAppState = {
+      mainSetIndex: 0,
+      focusTaskId: null,
+      taskFilter: { priority: "all", category: "all" },
+      knowledgeTab: "trial"
+    };
+
+    let data = { tasks: [], memo: "", knowledge: [], appState: {} };
+
+    // ==================== 永続化 ====================
+    function loadData() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        data = JSON.parse(saved);
+      } else {
+        data = {
+          tasks: JSON.parse(JSON.stringify(defaultTasks)),
+          memo: defaultMemo,
+          knowledge: JSON.parse(JSON.stringify(defaultKnowledge)),
+          appState: JSON.parse(JSON.stringify(defaultAppState))
+        };
+        saveData();
+      }
+    }
+
+    function saveData() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    function resetData() {
+      if (confirm('データをリセットしますか？')) {
+        localStorage.removeItem(STORAGE_KEY);
+        loadData();
+        renderAll();
+        showToast('リセットしました');
+        toggleMenu();
+      }
+    }
+
+    // ==================== 画面遷移 ====================
+    let currentScreen = 0;
+    const totalScreens = 4;
+    const sliderInner = document.getElementById('slider-inner');
+
+    function goToScreen(index) {
+      currentScreen = index;
+      sliderInner.style.transform = `translateX(-${index * 375}px)`;
+      document.querySelectorAll('.tab-item').forEach((tab, i) => {
+        tab.classList.toggle('active', i === index);
+      });
+    }
+
+    // タブクリック
+    document.querySelectorAll('.tab-item').forEach(tab => {
+      tab.addEventListener('click', () => {
+        goToScreen(parseInt(tab.dataset.screen));
+      });
+    });
+
+    // スワイプ（ヘッダー領域と左右端のみ）
+    let startX = 0, startY = 0, currentX = 0, isDragging = false;
+
+    function isSwipeArea(e) {
+      const rect = document.querySelector('.phone-frame').getBoundingClientRect();
+      const x = (e.clientX || e.touches?.[0]?.clientX) - rect.left;
+      const y = (e.clientY || e.touches?.[0]?.clientY) - rect.top;
+      // タブナビ領域 or 左右24px
+      return y < 50 || x < 24 || x > 351;
+    }
+
+    sliderInner.addEventListener('mousedown', (e) => {
+      if (!isSwipeArea(e)) return;
+      isDragging = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      sliderInner.style.transition = 'none';
+    });
+
+    sliderInner.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      currentX = e.clientX - startX;
+      const offset = -currentScreen * 375 + currentX;
+      sliderInner.style.transform = `translateX(${offset}px)`;
+    });
+
+    sliderInner.addEventListener('mouseup', handleSwipeEnd);
+    sliderInner.addEventListener('mouseleave', handleSwipeEnd);
+
+    sliderInner.addEventListener('touchstart', (e) => {
+      if (!isSwipeArea(e)) return;
+      isDragging = true;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      sliderInner.style.transition = 'none';
+    });
+
+    sliderInner.addEventListener('touchmove', (e) => {
+      if (!isDragging) return;
+      currentX = e.touches[0].clientX - startX;
+      const dy = Math.abs(e.touches[0].clientY - startY);
+      if (dy > 30) { isDragging = false; return; }
+      const offset = -currentScreen * 375 + currentX;
+      sliderInner.style.transform = `translateX(${offset}px)`;
+    });
+
+    sliderInner.addEventListener('touchend', handleSwipeEnd);
+
+    function handleSwipeEnd() {
+      if (!isDragging) return;
+      isDragging = false;
+      sliderInner.style.transition = 'transform 0.3s ease';
+      if (currentX < -50 && currentScreen < totalScreens - 1) {
+        currentScreen++;
+      } else if (currentX > 50 && currentScreen > 0) {
+        currentScreen--;
+      }
+      currentX = 0;
+      goToScreen(currentScreen);
+    }
+
+    // ==================== メイン画面 ====================
+    function getMainTasks() {
+      const active = data.tasks.filter(t => t.status !== 'done');
+      const start = data.appState.mainSetIndex % active.length || 0;
+      const result = [];
+      for (let i = 0; i < 3 && i < active.length; i++) {
+        result.push(active[(start + i) % active.length]);
+      }
+      return result;
+    }
+
+    function renderMainTasks() {
+      const container = document.getElementById('main-tasks');
+      const tasks = getMainTasks();
+      const doneCount = tasks.filter(t => t.status === 'done').length;
+      document.getElementById('main-count').textContent = `${doneCount}/3`;
+
+      container.innerHTML = tasks.map(task => `
+        <div class="task-card ${task.status === 'done' ? 'done' : ''}" onclick="openFocus(${task.id})">
+          <div class="task-parent">${task.parent}</div>
+          <div class="task-title">${task.title}</div>
+          <div class="task-meta">
+            <span>${task.estimateMin}分</span>
+            <span class="due-label ${task.dueType}">${getDueLabel(task.dueType)}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function getDueLabel(type) {
+      const labels = { overdue: '期限超過', today: '今日', tomorrow: '明日', week: '今週', none: '' };
+      return labels[type] || '';
+    }
+
+    function rotateMain() {
+      data.appState.mainSetIndex++;
+      saveData();
+      renderMainTasks();
+      showToast('更新しました');
+    }
+
+    // ==================== 集中モード ====================
+    function openFocus(taskId) {
+      const task = data.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      data.appState.focusTaskId = taskId;
+      document.getElementById('focus-parent').textContent = task.parent;
+      document.getElementById('focus-title').textContent = task.title;
+      document.getElementById('focus-details').innerHTML = `
+        <p><strong>見積もり:</strong> ${task.estimateMin}分</p>
+        <p><strong>期限:</strong> ${getDueLabel(task.dueType)}</p>
+        <p><strong>カテゴリ:</strong> ${task.category}</p>
+      `;
+      document.getElementById('focus-mode').classList.add('active');
+    }
+
+    function closeFocus() {
+      document.getElementById('focus-mode').classList.remove('active');
+      document.getElementById('focus-details').classList.remove('active');
+      data.appState.focusTaskId = null;
+    }
+
+    function toggleFocusDetails() {
+      document.getElementById('focus-details').classList.toggle('active');
+    }
+
+    function completeTask() {
+      const task = data.tasks.find(t => t.id === data.appState.focusTaskId);
+      if (task) {
+        task.status = 'done';
+        task.updatedAt = Date.now();
+        saveData();
+        renderAll();
+        showToast('完了しました');
+      }
+      closeFocus();
+      goToScreen(0);
+    }
+
+    // ==================== メモ ====================
+    function renderMemo() {
+      document.getElementById('memo-text').value = data.memo;
+      updateMemoInfo();
+    }
+
+    function updateMemoInfo() {
+      const lines = data.memo.split('\n');
+      const boundary = lines.findIndex(l => l.includes('ここから未整理'));
+      const unsorted = boundary >= 0 ? lines.length - boundary - 1 : 0;
+      document.getElementById('memo-info').textContent = `未整理: ${unsorted}行`;
+    }
+
+    function saveMemo() {
+      data.memo = document.getElementById('memo-text').value;
+      saveData();
+      updateMemoInfo();
+    }
+
+    function openPreview() {
+      document.getElementById('preview-sheet').classList.add('active');
+      document.getElementById('overlay').classList.add('active');
+    }
+
+    function closePreview() {
+      document.getElementById('preview-sheet').classList.remove('active');
+      document.getElementById('overlay').classList.remove('active');
+    }
+
+    function addTaskFromPreview(title, parent, category) {
+      const newTask = {
+        id: Date.now(),
+        title,
+        parent,
+        category,
+        status: 'active',
+        dueType: 'none',
+        estimateMin: 15,
+        updatedAt: Date.now()
+      };
+      data.tasks.push(newTask);
+      saveData();
+      renderAll();
+      showToast('タスクを追加しました');
+    }
+
+    function addKnowledgeFromPreview(title) {
+      const newK = {
+        id: Date.now(),
+        title,
+        stage: 'trial',
+        tags: [],
+        updatedAt: Date.now()
+      };
+      data.knowledge.push(newK);
+      saveData();
+      renderKnowledge();
+      showToast('ナレッジを追加しました');
+    }
+
+    // ==================== タスク一覧 ====================
+    function renderTaskList() {
+      renderPriorityChips();
+      renderCategoryChips();
+      renderFilteredTasks();
+    }
+
+    function renderPriorityChips() {
+      const priorities = [
+        { value: 'all', label: '全部' },
+        { value: 'overdue', label: '期限超過', class: 'overdue' },
+        { value: 'today', label: '今日' },
+        { value: 'week', label: '今週' },
+        { value: 'waiting', label: '待ち' },
+        { value: 'someday', label: 'いつか' },
+      ];
+      document.getElementById('priority-chips').innerHTML = priorities.map(p => `
+        <button class="chip ${p.class || ''} ${data.appState.taskFilter.priority === p.value ? 'active' : ''}"
+                onclick="setPriorityFilter('${p.value}')">${p.label}</button>
+      `).join('');
+    }
+
+    function renderCategoryChips() {
+      const categories = ['all', ...new Set(data.tasks.map(t => t.category))];
+      document.getElementById('category-chips').innerHTML = categories.map(c => `
+        <button class="chip ${data.appState.taskFilter.category === c ? 'active' : ''}"
+                onclick="setCategoryFilter('${c}')">${c === 'all' ? 'すべて' : c}</button>
+      `).join('');
+    }
+
+    function renderFilteredTasks() {
+      const { priority, category } = data.appState.taskFilter;
+      let filtered = data.tasks;
+
+      if (priority !== 'all') {
+        if (priority === 'waiting') {
+          filtered = filtered.filter(t => t.status === 'waiting');
+        } else if (priority === 'someday') {
+          filtered = filtered.filter(t => t.status === 'someday');
+        } else {
+          filtered = filtered.filter(t => t.dueType === priority);
+        }
+      }
+      if (category !== 'all') {
+        filtered = filtered.filter(t => t.category === category);
+      }
+
+      document.getElementById('task-list').innerHTML = filtered.map(task => `
+        <div class="task-list-item ${task.status === 'done' ? 'done' : ''}" onclick="openEditSheet(${task.id})">
+          <div class="task-list-title">${task.title}</div>
+          <div class="task-list-meta">${task.parent} ・ ${task.estimateMin}分 ・ ${getDueLabel(task.dueType)}</div>
+        </div>
+      `).join('');
+    }
+
+    function setPriorityFilter(value) {
+      data.appState.taskFilter.priority = value;
+      saveData();
+      renderTaskList();
+    }
+
+    function setCategoryFilter(value) {
+      data.appState.taskFilter.category = value;
+      saveData();
+      renderTaskList();
+    }
+
+    // ==================== タスク編集 ====================
+    let editingTaskId = null;
+
+    function openEditSheet(taskId) {
+      const task = data.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      editingTaskId = taskId;
+      document.getElementById('edit-title').value = task.title;
+      document.getElementById('edit-parent').value = task.parent;
+      document.getElementById('edit-category').value = task.category;
+      document.getElementById('edit-status').value = task.status;
+      document.getElementById('edit-dueType').value = task.dueType;
+      document.getElementById('edit-estimate').value = task.estimateMin;
+      document.getElementById('edit-sheet').classList.add('active');
+      document.getElementById('overlay').classList.add('active');
+    }
+
+    function closeEditSheet() {
+      document.getElementById('edit-sheet').classList.remove('active');
+      document.getElementById('overlay').classList.remove('active');
+      editingTaskId = null;
+    }
+
+    function saveTask() {
+      const task = data.tasks.find(t => t.id === editingTaskId);
+      if (!task) return;
+      task.title = document.getElementById('edit-title').value;
+      task.parent = document.getElementById('edit-parent').value;
+      task.category = document.getElementById('edit-category').value;
+      task.status = document.getElementById('edit-status').value;
+      task.dueType = document.getElementById('edit-dueType').value;
+      task.estimateMin = parseInt(document.getElementById('edit-estimate').value) || 15;
+      task.updatedAt = Date.now();
+      saveData();
+      renderAll();
+      closeEditSheet();
+      showToast('保存しました');
+    }
+
+    // ==================== ナレッジ ====================
+    function renderKnowledge() {
+      const filtered = data.knowledge.filter(k => k.stage === data.appState.knowledgeTab);
+      document.getElementById('knowledge-list').innerHTML = filtered.map(k => `
+        <div class="knowledge-card ${k.stage === 'proved' ? 'proved' : ''}">
+          <div class="knowledge-title">
+            ${k.title}
+            ${k.stage === 'proved' ? '<span class="badge-proved">使えた</span>' : ''}
+          </div>
+          <div class="knowledge-tags">
+            ${k.tags.map(t => `<span class="tag">${t}</span>`).join('')}
+          </div>
+          <div class="knowledge-actions">
+            ${k.stage === 'trial' ? `<button onclick="setKnowledgeProved(${k.id})">使えた</button>` : `<button onclick="setKnowledgeTrial(${k.id})">戻す</button>`}
+          </div>
+        </div>
+      `).join('');
+
+      document.querySelectorAll('.segment-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.textContent.includes(data.appState.knowledgeTab === 'trial' ? 'ためし中' : '使えた'));
+      });
+    }
+
+    function setKnowledgeTab(tab) {
+      data.appState.knowledgeTab = tab;
+      saveData();
+      renderKnowledge();
+    }
+
+    function setKnowledgeProved(id) {
+      const k = data.knowledge.find(k => k.id === id);
+      if (k) {
+        k.stage = 'proved';
+        k.updatedAt = Date.now();
+        saveData();
+        renderKnowledge();
+        showToast('使えたに移動しました');
+      }
+    }
+
+    function setKnowledgeTrial(id) {
+      const k = data.knowledge.find(k => k.id === id);
+      if (k) {
+        k.stage = 'trial';
+        k.updatedAt = Date.now();
+        saveData();
+        renderKnowledge();
+        showToast('ためし中に戻しました');
+      }
+    }
+
+    // ==================== ユーティリティ ====================
+    function toggleMenu() {
+      document.getElementById('menu').classList.toggle('active');
+    }
+
+    function closeAllSheets() {
+      closePreview();
+      closeEditSheet();
+      document.getElementById('menu').classList.remove('active');
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.add('active');
+      setTimeout(() => toast.classList.remove('active'), 2000);
+    }
+
+    function renderAll() {
+      renderMainTasks();
+      renderMemo();
+      renderTaskList();
+      renderKnowledge();
+    }
+
+    // ==================== 初期化 ====================
+    loadData();
+    renderAll();
+  </script>
+</body>
+</html>
