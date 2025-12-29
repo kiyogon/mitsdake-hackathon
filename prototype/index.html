@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>MITSUDAKE Prototype v3</title>
+  <title>MITSUDAKE Prototype v4</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Rounded+Mplus+1c:wght@400;500;600;700&display=swap');
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -121,14 +121,9 @@
     }
 
     /* 更新ボタン */
-    .refresh-section {
-      display: flex;
-      justify-content: center;
-      margin-bottom: 12px;
-    }
     .btn-refresh {
-      padding: 8px 16px;
-      font-size: 13px;
+      padding: 6px 12px;
+      font-size: 12px;
       background: #EDE8E0;
       color: #8B7E74;
       border: 1px solid #E5DFD6;
@@ -149,8 +144,15 @@
     }
     .task-card.done { opacity: 0.5; }
     .task-parent { font-size: 12px; color: #8B7E74; margin-bottom: 4px; }
-    .task-title { font-size: 20px; font-weight: 600; color: #3D3630; margin-bottom: 8px; line-height: 1.4; }
-    .task-meta { font-size: 12px; color: #8B7E74; display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .task-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .task-title { font-size: 18px; font-weight: 600; color: #3D3630; line-height: 1.4; flex: 1; }
+    .task-meta { font-size: 12px; color: #8B7E74; display: flex; gap: 8px; align-items: center; }
     .due-label {
       padding: 2px 6px;
       border-radius: 4px;
@@ -161,14 +163,25 @@
     }
     .due-label.overdue { background: #F5DFDF; color: #C45C5C; }
     .due-label.today { background: #F5E6DF; color: #C4785C; }
-    .task-card-action { text-align: right; }
+
+    /* 待ち＆スケジュール横並び */
+    .bottom-sections {
+      display: flex;
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .bottom-sections.full-width .schedule-section {
+      flex: 1;
+    }
 
     /* 待ち中セクション */
     .waiting-section {
-      margin-top: 16px;
+      flex: 1;
       padding: 12px;
       background: #EDE8E0;
       border-radius: 8px;
+      max-height: 150px;
+      overflow-y: auto;
     }
     .waiting-header {
       font-size: 12px;
@@ -182,17 +195,22 @@
       padding: 6px 0;
       border-bottom: 1px solid #E5DFD6;
       cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .waiting-item:last-child { border-bottom: none; }
     .waiting-item:hover { color: #C4785C; }
 
     /* スケジュールセクション */
     .schedule-section {
-      margin-top: 12px;
+      flex: 1;
       padding: 12px;
       background: #F5F1EB;
       border-radius: 8px;
       border: 1px solid #E5DFD6;
+      max-height: 150px;
+      overflow-y: auto;
     }
     .schedule-header {
       font-size: 12px;
@@ -206,8 +224,9 @@
       padding: 4px 0;
       display: flex;
       gap: 8px;
+      flex-wrap: wrap;
     }
-    .schedule-time { color: #C4785C; font-weight: 500; min-width: 50px; }
+    .schedule-time { color: #C4785C; font-weight: 500; min-width: 45px; }
 
     /* メモタブ */
     .memo-tabs {
@@ -250,6 +269,29 @@
     }
     .memo-textarea:focus { outline: none; border-color: #C4785C; }
 
+    /* チップ */
+    .chips {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+    }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      flex-shrink: 0;
+      padding: 6px 12px;
+      border-radius: 16px;
+      font-size: 12px;
+      font-weight: 500;
+      background: #EDE8E0;
+      color: #8B7E74;
+      border: none;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .chip.active { background: #F5E6DF; color: #C4785C; }
+
     /* 親タスクリスト */
     .parent-task-item {
       background: #F5F1EB;
@@ -261,6 +303,7 @@
     }
     .parent-task-item:hover { border-color: #C4785C; }
     .parent-title { font-size: 16px; font-weight: 500; color: #3D3630; margin-bottom: 4px; }
+    .parent-category { font-size: 11px; color: #8B7E74; margin-bottom: 4px; }
     .parent-progress { font-size: 12px; color: #8B7E74; margin-bottom: 4px; }
     .parent-next { font-size: 12px; color: #C4785C; }
     .parent-next span { color: #8B7E74; }
@@ -291,29 +334,6 @@
       text-align: center;
       margin-top: 16px;
     }
-
-    /* チップ */
-    .chips {
-      display: flex;
-      gap: 8px;
-      overflow-x: auto;
-      padding-bottom: 8px;
-      margin-bottom: 8px;
-    }
-    .chips::-webkit-scrollbar { display: none; }
-    .chip {
-      flex-shrink: 0;
-      padding: 6px 12px;
-      border-radius: 16px;
-      font-size: 12px;
-      font-weight: 500;
-      background: #EDE8E0;
-      color: #8B7E74;
-      border: none;
-      cursor: pointer;
-      font-family: inherit;
-    }
-    .chip.active { background: #F5E6DF; color: #C4785C; }
 
     /* ナレッジ */
     .knowledge-card {
@@ -439,6 +459,30 @@
       cursor: pointer;
     }
     .due-option.active {
+      background: #F5E6DF;
+      color: #C4785C;
+      border-color: #C4785C;
+    }
+
+    /* 種別選択 */
+    .type-select {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .type-option {
+      flex: 1;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      background: #EDE8E0;
+      color: #8B7E74;
+      border: 1px solid transparent;
+      cursor: pointer;
+      text-align: center;
+    }
+    .type-option.active {
       background: #F5E6DF;
       color: #C4785C;
       border-color: #C4785C;
@@ -570,6 +614,73 @@
       font-family: inherit;
     }
 
+    /* 設定画面 */
+    .settings-screen {
+      display: none;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: #FAF8F5;
+      z-index: 200;
+      overflow-y: auto;
+    }
+    .settings-screen.active { display: block; }
+    .settings-content { padding: 16px; }
+    .settings-tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .settings-tab {
+      flex: 1;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      background: #EDE8E0;
+      color: #8B7E74;
+      border: none;
+      cursor: pointer;
+      text-align: center;
+    }
+    .settings-tab.active {
+      background: #F5E6DF;
+      color: #C4785C;
+    }
+    .settings-textarea {
+      width: 100%;
+      height: 200px;
+      border: 1px solid #E5DFD6;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 14px;
+      line-height: 1.6;
+      resize: none;
+      font-family: inherit;
+      background: #FFFFFF;
+      color: #3D3630;
+    }
+    .settings-textarea:focus { outline: none; border-color: #C4785C; }
+    .settings-description {
+      font-size: 12px;
+      color: #8B7E74;
+      margin-bottom: 12px;
+    }
+    .settings-summary {
+      background: #F5F1EB;
+      border-radius: 8px;
+      padding: 16px;
+      font-size: 14px;
+      color: #3D3630;
+      line-height: 1.8;
+    }
+    .settings-divider {
+      border-top: 1px solid #E5DFD6;
+      margin: 24px 0;
+    }
+
     /* トースト */
     .toast {
       display: none;
@@ -632,6 +743,7 @@
     .preview-title { font-size: 14px; color: #3D3630; margin-bottom: 8px; }
     .preview-parent { font-size: 12px; color: #C4785C; margin-bottom: 8px; }
     .preview-actions { display: flex; gap: 8px; }
+    .preview-note { font-size: 11px; color: #8B7E74; margin-top: 4px; font-style: italic; }
 
     /* サブ画面（タスク詳細など） */
     .sub-screen {
@@ -667,15 +779,15 @@
           <div class="header">
             <h1>今やる「3つだけ」</h1>
             <div class="header-actions">
-              <button class="btn btn-icon" onclick="toggleMenu()" title="メニュー">⋯</button>
+              <button class="btn btn-refresh" id="refresh-btn" onclick="refreshTodayFocus()">3つを更新</button>
+              <button class="btn btn-icon" onclick="openSettings()" title="設定">⚙</button>
             </div>
           </div>
-          <div class="refresh-section">
-            <button class="btn btn-refresh" id="refresh-btn" onclick="refreshTodayFocus()">3つを更新</button>
-          </div>
           <div id="main-tasks"></div>
-          <div id="waiting-section"></div>
-          <div id="schedule-section"></div>
+          <div class="bottom-sections" id="bottom-sections">
+            <div id="waiting-section"></div>
+            <div id="schedule-section"></div>
+          </div>
         </div>
 
         <!-- メモ画面 -->
@@ -698,6 +810,7 @@
           <div class="header">
             <h1>タスク</h1>
           </div>
+          <div class="chips" id="category-chips"></div>
           <div id="parent-task-list"></div>
         </div>
 
@@ -749,7 +862,7 @@
             <option value="today">今日</option>
             <option value="tomorrow">明日</option>
             <option value="week">今週</option>
-            <option value="none">なし</option>
+            <option value="someday">いつか</option>
           </select>
         </div>
         <div class="form-field">
@@ -769,6 +882,37 @@
           <button class="btn btn-secondary" onclick="deleteTaskFromDetail()">削除</button>
           <button class="btn btn-primary" onclick="saveTaskDetail()">保存</button>
         </div>
+      </div>
+    </div>
+
+    <!-- 設定画面 -->
+    <div class="settings-screen" id="settings-screen">
+      <div class="settings-content">
+        <div class="header">
+          <button class="back-btn" onclick="closeSettings()">×</button>
+          <h1>設定</h1>
+          <div></div>
+        </div>
+        <div class="settings-tabs">
+          <button class="settings-tab active" onclick="setSettingsTab('memo')">メモ</button>
+          <button class="settings-tab" onclick="setSettingsTab('summary')">要約</button>
+        </div>
+        <div id="settings-memo-content">
+          <p class="settings-description">あなたの情報を入力してください。AIがタスク管理に役立つアドバイスを生成します。</p>
+          <textarea class="settings-textarea" id="profile-memo" placeholder="例: 朝型で、集中力は午前中が高い。会議が多い曜日は火曜と木曜..." oninput="saveProfileMemo()"></textarea>
+          <div style="margin-top: 16px; text-align: center;">
+            <button class="btn btn-primary" onclick="generateSummary()">要約する</button>
+          </div>
+        </div>
+        <div id="settings-summary-content" style="display: none;">
+          <p class="settings-description">AIがあなたの情報を分析し、タスク管理のアドバイスを生成しました。</p>
+          <div class="settings-summary" id="profile-summary"></div>
+          <div style="margin-top: 16px; text-align: center;">
+            <button class="btn btn-secondary" onclick="generateSummary()">再生成</button>
+          </div>
+        </div>
+        <div class="settings-divider"></div>
+        <button class="btn btn-secondary" style="width: 100%; color: #C45C5C;" onclick="resetData()">データリセット</button>
       </div>
     </div>
 
@@ -881,14 +1025,15 @@
 
   <script>
     // ==================== データ ====================
-    const STORAGE_KEY = 'mitsudake_proto_v3';
+    const STORAGE_KEY = 'mitsudake_proto_v4';
+    const categories = ["仕事", "プライベート", "その他"];
 
     const defaultParentTasks = [
       { id: 1, title: "新規プロジェクト提案", category: "仕事", updatedAt: Date.now() },
       { id: 2, title: "週次ミーティング準備", category: "仕事", updatedAt: Date.now() },
       { id: 3, title: "クライアント対応", category: "仕事", updatedAt: Date.now() },
-      { id: 4, title: "経費精算", category: "生活", updatedAt: Date.now() },
-      { id: 5, title: "プライベート", category: "生活", updatedAt: Date.now() },
+      { id: 4, title: "経費精算", category: "プライベート", updatedAt: Date.now() },
+      { id: 5, title: "趣味の時間", category: "その他", updatedAt: Date.now() },
     ];
 
     const defaultTasks = [
@@ -898,7 +1043,7 @@
       { id: 4, title: "アジェンダ作成", parentId: 2, status: "done", dueType: "today", estimateMin: 20, priorityScore: 80, completionCriteria: "Slackで共有完了", updatedAt: Date.now() },
       { id: 5, title: "返信メールを書く", parentId: 3, status: "active", dueType: "today", estimateMin: 20, priorityScore: 90, completionCriteria: "送信ボタンを押す", updatedAt: Date.now() },
       { id: 6, title: "領収書をまとめる", parentId: 4, status: "waiting", dueType: "week", estimateMin: 10, priorityScore: 40, completionCriteria: "経理に提出完了", updatedAt: Date.now() },
-      { id: 7, title: "週末の予定を決める", parentId: 5, status: "someday", dueType: "none", estimateMin: 15, priorityScore: 20, completionCriteria: "カレンダーに予定を入れる", updatedAt: Date.now() },
+      { id: 7, title: "週末の予定を決める", parentId: 5, status: "someday", dueType: "someday", estimateMin: 15, priorityScore: 20, completionCriteria: "カレンダーに予定を入れる", updatedAt: Date.now() },
       { id: 8, title: "飲み会の予約確認", parentId: 5, status: "waiting", dueType: "tomorrow", estimateMin: 5, priorityScore: 60, completionCriteria: "予約完了メールを受け取る", updatedAt: Date.now() },
     ];
 
@@ -929,6 +1074,11 @@
       { time: "16:00", title: "クライアントMTG" },
     ];
 
+    const defaultUserProfile = {
+      profileMemo: "",
+      profileSummary: "あなたは効率を重視するタイプです。朝の時間を活用し、重要なタスクを先に片付けることで生産性が上がります。週次レビューを習慣化すると、タスクの見落としが減ります。"
+    };
+
     const defaultAppState = {
       focusTaskId: null,
       focusTimerRunning: false,
@@ -936,7 +1086,9 @@
       knowledgeTagFilter: null,
       memoTab: "unsorted",
       todayFocusIds: [5, 1, 3],
-      todayFocusNeedsUpdate: false
+      todayFocusNeedsUpdate: false,
+      categoryFilter: null,
+      settingsTab: "memo"
     };
 
     let data = {};
@@ -950,10 +1102,10 @@
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         data = JSON.parse(saved);
-        // v3新規フィールドがなければ追加
-        if (!data.todaySchedule) data.todaySchedule = defaultTodaySchedule;
-        if (!data.appState.todayFocusIds) data.appState.todayFocusIds = [5, 1, 3];
-        if (data.appState.todayFocusNeedsUpdate === undefined) data.appState.todayFocusNeedsUpdate = false;
+        // v4新規フィールドがなければ追加
+        if (!data.userProfile) data.userProfile = defaultUserProfile;
+        if (data.appState.categoryFilter === undefined) data.appState.categoryFilter = null;
+        if (data.appState.settingsTab === undefined) data.appState.settingsTab = "memo";
       } else {
         data = {
           parentTasks: JSON.parse(JSON.stringify(defaultParentTasks)),
@@ -962,6 +1114,7 @@
           tags: JSON.parse(JSON.stringify(defaultTags)),
           knowledge: JSON.parse(JSON.stringify(defaultKnowledge)),
           todaySchedule: JSON.parse(JSON.stringify(defaultTodaySchedule)),
+          userProfile: JSON.parse(JSON.stringify(defaultUserProfile)),
           appState: JSON.parse(JSON.stringify(defaultAppState))
         };
         saveData();
@@ -978,7 +1131,8 @@
         loadData();
         renderAll();
         showToast('リセットしました');
-        toggleMenu();
+        closeSettings();
+        document.getElementById('menu').classList.remove('active');
       }
     }
 
@@ -1107,13 +1261,13 @@
       container.innerHTML = tasks.map(task => `
         <div class="task-card">
           <div class="task-parent">${getParentTitle(task.parentId)}</div>
-          <div class="task-title">${task.title}</div>
+          <div class="task-title-row">
+            <div class="task-title">${task.title}</div>
+            <button class="btn btn-primary btn-small" onclick="openFocus(${task.id})">集中する</button>
+          </div>
           <div class="task-meta">
             <span>${task.estimateMin}分</span>
             <span class="due-label ${task.dueType}">${getDueLabel(task.dueType)}</span>
-          </div>
-          <div class="task-card-action">
-            <button class="btn btn-primary btn-small" onclick="openFocus(${task.id})">今やる</button>
           </div>
         </div>
       `).join('');
@@ -1126,35 +1280,33 @@
       const refreshBtn = document.getElementById('refresh-btn');
       refreshBtn.classList.toggle('needs-update', data.appState.todayFocusNeedsUpdate);
 
-      // 待ち中セクション
-      renderWaitingSection();
-      // スケジュールセクション
-      renderScheduleSection();
+      // 待ち＆スケジュールセクション
+      renderBottomSections();
     }
 
-    function renderWaitingSection() {
+    function renderBottomSections() {
       const waitingTasks = data.tasks.filter(t => t.status === 'waiting');
-      const container = document.getElementById('waiting-section');
+      const waitingSection = document.getElementById('waiting-section');
+      const scheduleSection = document.getElementById('schedule-section');
+      const bottomSections = document.getElementById('bottom-sections');
 
+      // 待ちが0件ならスケジュールのみ表示
       if (waitingTasks.length === 0) {
-        container.innerHTML = '';
-        return;
+        waitingSection.innerHTML = '';
+        bottomSections.classList.add('full-width');
+      } else {
+        bottomSections.classList.remove('full-width');
+        waitingSection.innerHTML = `
+          <div class="waiting-section">
+            <div class="waiting-header">待ち中 (${waitingTasks.length})</div>
+            ${waitingTasks.map(t => `
+              <div class="waiting-item" onclick="openWaitingDialog(${t.id})">${t.title}</div>
+            `).join('')}
+          </div>
+        `;
       }
 
-      container.innerHTML = `
-        <div class="waiting-section">
-          <div class="waiting-header">待ち中 (${waitingTasks.length})</div>
-          ${waitingTasks.map(t => `
-            <div class="waiting-item" onclick="openWaitingDialog(${t.id})">${t.title}</div>
-          `).join('')}
-        </div>
-      `;
-    }
-
-    function renderScheduleSection() {
-      const container = document.getElementById('schedule-section');
-
-      container.innerHTML = `
+      scheduleSection.innerHTML = `
         <div class="schedule-section">
           <div class="schedule-header">今日のスケジュール</div>
           ${data.todaySchedule.map(s => `
@@ -1168,8 +1320,52 @@
     }
 
     function getDueLabel(type) {
-      const labels = { overdue: '期限超過', today: '今日', tomorrow: '明日', week: '今週', none: '' };
+      const labels = { overdue: '期限超過', today: '今日', tomorrow: '明日', week: '今週', someday: 'いつか' };
       return labels[type] || '';
+    }
+
+    // ==================== 設定画面 ====================
+    function openSettings() {
+      renderSettingsContent();
+      document.getElementById('settings-screen').classList.add('active');
+    }
+
+    function closeSettings() {
+      document.getElementById('settings-screen').classList.remove('active');
+    }
+
+    function setSettingsTab(tab) {
+      data.appState.settingsTab = tab;
+      saveData();
+      renderSettingsContent();
+    }
+
+    function renderSettingsContent() {
+      const tab = data.appState.settingsTab;
+      document.querySelectorAll('.settings-tab').forEach(t => {
+        t.classList.toggle('active', t.textContent === (tab === 'memo' ? 'メモ' : '要約'));
+      });
+      document.getElementById('settings-memo-content').style.display = tab === 'memo' ? 'block' : 'none';
+      document.getElementById('settings-summary-content').style.display = tab === 'summary' ? 'block' : 'none';
+
+      if (tab === 'memo') {
+        document.getElementById('profile-memo').value = data.userProfile.profileMemo;
+      } else {
+        document.getElementById('profile-summary').textContent = data.userProfile.profileSummary;
+      }
+    }
+
+    function saveProfileMemo() {
+      data.userProfile.profileMemo = document.getElementById('profile-memo').value;
+      saveData();
+    }
+
+    function generateSummary() {
+      // モック: 実際はAI生成
+      data.userProfile.profileSummary = "あなたは効率を重視するタイプです。朝の時間を活用し、重要なタスクを先に片付けることで生産性が上がります。週次レビューを習慣化すると、タスクの見落としが減ります。";
+      saveData();
+      setSettingsTab('summary');
+      showToast('要約を生成しました');
     }
 
     // ==================== 待ち解除ダイアログ ====================
@@ -1341,43 +1537,81 @@
       document.getElementById('sorted-count').textContent = sortedLines;
     }
 
-    let previewDueType = 'none';
+    let previewDueType = 'someday';
+    let previewType = 'task'; // 'task' or 'knowledge'
+    let previewParentId = null; // null = 親タスクとして登録
 
     function openPreview() {
-      previewDueType = 'none';
+      previewDueType = 'someday';
+      previewType = 'task';
+      previewParentId = data.parentTasks.length > 0 ? data.parentTasks[0].id : null;
+      renderPreviewContent();
+      document.getElementById('preview-sheet').classList.add('active');
+      document.getElementById('overlay').classList.add('active');
+    }
+
+    function renderPreviewContent() {
       const content = document.getElementById('preview-content');
       content.innerHTML = `
         <div class="preview-item">
-          <div class="preview-label">→ タスク</div>
-          <div class="preview-title">USB-Cハブを買う</div>
-          <div class="preview-parent">親タスク: <select class="form-select" style="width:auto;display:inline;padding:4px 8px;" id="preview-parent-select">
-            ${data.parentTasks.map(p => `<option value="${p.id}">${p.title}</option>`).join('')}
-          </select></div>
-          <div class="form-field" style="margin-top:8px;">
-            <label class="form-label">期限</label>
-            <div class="due-select" id="due-select">
-              <button class="due-option" onclick="setPreviewDue('today')">今日</button>
-              <button class="due-option" onclick="setPreviewDue('tomorrow')">明日</button>
-              <button class="due-option" onclick="setPreviewDue('week')">今週</button>
-              <button class="due-option active" onclick="setPreviewDue('none')">なし</button>
+          <div class="preview-title" style="font-size:16px;font-weight:500;margin-bottom:12px;">USB-Cハブを買う</div>
+
+          <div class="form-field">
+            <label class="form-label">種別</label>
+            <div class="type-select">
+              <button class="type-option ${previewType === 'task' ? 'active' : ''}" onclick="setPreviewType('task')">タスク</button>
+              <button class="type-option ${previewType === 'knowledge' ? 'active' : ''}" onclick="setPreviewType('knowledge')">ナレッジ</button>
             </div>
           </div>
-          <div class="preview-actions" style="margin-top:12px;">
-            <button class="btn btn-secondary btn-small" onclick="deletePreviewItem(this)">削除</button>
-            <button class="btn btn-primary btn-small" onclick="addTaskFromPreview('USB-Cハブを買う', this)">追加</button>
+
+          <div id="preview-task-options" style="${previewType === 'task' ? '' : 'display:none'}">
+            <div class="form-field">
+              <label class="form-label">親タスク</label>
+              <select class="form-select" id="preview-parent-select" onchange="onPreviewParentChange()">
+                <option value="">（親タスクとして登録）</option>
+                ${data.parentTasks.map(p => `<option value="${p.id}" ${previewParentId === p.id ? 'selected' : ''}>${p.title}</option>`).join('')}
+              </select>
+            </div>
+            <div id="preview-parent-note" style="${previewParentId === null ? '' : 'display:none'}">
+              <p class="preview-note">※ 親タスク未選択の場合、新しい親タスクとして登録されます</p>
+              <div class="form-field">
+                <label class="form-label">カテゴリ</label>
+                <select class="form-select" id="preview-category-select">
+                  ${categories.map((c, i) => `<option value="${c}" ${i === 0 ? 'selected' : ''}>${c}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="form-field">
+              <label class="form-label">期限</label>
+              <div class="due-select" id="due-select">
+                <button class="due-option ${previewDueType === 'today' ? 'active' : ''}" onclick="setPreviewDue('today')">今日</button>
+                <button class="due-option ${previewDueType === 'tomorrow' ? 'active' : ''}" onclick="setPreviewDue('tomorrow')">明日</button>
+                <button class="due-option ${previewDueType === 'week' ? 'active' : ''}" onclick="setPreviewDue('week')">今週</button>
+                <button class="due-option ${previewDueType === 'someday' ? 'active' : ''}" onclick="setPreviewDue('someday')">いつか</button>
+              </div>
+            </div>
           </div>
-        </div>
-        <div class="preview-item">
-          <div class="preview-label">→ ナレッジ</div>
-          <div class="preview-title">○○について調べる方法</div>
-          <div class="preview-actions">
-            <button class="btn btn-secondary btn-small" onclick="deletePreviewItem(this)">削除</button>
-            <button class="btn btn-primary btn-small" onclick="addKnowledgeFromPreview('○○について調べる方法')">追加</button>
+
+          <div id="preview-knowledge-options" style="${previewType === 'knowledge' ? '' : 'display:none'}">
+            <div class="form-field">
+              <label class="form-label">タグ</label>
+              <div class="chips" id="preview-tag-chips">
+                ${data.tags.map(t => `<button class="chip" onclick="togglePreviewTag(this)">${t.name}</button>`).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="preview-actions" style="margin-top:16px;">
+            <button class="btn btn-secondary btn-small" onclick="deletePreviewItem()">削除</button>
+            <button class="btn btn-primary btn-small" onclick="addFromPreview('USB-Cハブを買う')">追加</button>
           </div>
         </div>
       `;
-      document.getElementById('preview-sheet').classList.add('active');
-      document.getElementById('overlay').classList.add('active');
+    }
+
+    function setPreviewType(type) {
+      previewType = type;
+      renderPreviewContent();
     }
 
     function setPreviewDue(dueType) {
@@ -1387,9 +1621,20 @@
       });
     }
 
+    function onPreviewParentChange() {
+      const select = document.getElementById('preview-parent-select');
+      previewParentId = select.value ? parseInt(select.value) : null;
+      const noteDiv = document.getElementById('preview-parent-note');
+      noteDiv.style.display = previewParentId === null ? '' : 'none';
+    }
+
+    function togglePreviewTag(btn) {
+      btn.classList.toggle('active');
+    }
+
     function getDueLabelForButton(type) {
-      const labels = { today: '今日', tomorrow: '明日', week: '今週', none: 'なし' };
-      return labels[type] || 'なし';
+      const labels = { today: '今日', tomorrow: '明日', week: '今週', someday: 'いつか' };
+      return labels[type] || 'いつか';
     }
 
     function closePreview() {
@@ -1397,28 +1642,50 @@
       document.getElementById('overlay').classList.remove('active');
     }
 
-    function deletePreviewItem(btn) {
-      btn.closest('.preview-item').remove();
+    function deletePreviewItem() {
+      closePreview();
+      showToast('削除しました');
     }
 
-    function addTaskFromPreview(title, btn) {
-      const select = document.getElementById('preview-parent-select');
-      const parentId = parseInt(select.value);
+    function addFromPreview(title) {
+      if (previewType === 'task') {
+        addTaskFromPreview(title);
+      } else {
+        addKnowledgeFromPreview(title);
+      }
+    }
 
+    function addTaskFromPreview(title) {
       undoData = { type: 'addTask', title };
 
-      const newTask = {
-        id: Date.now(),
-        title,
-        parentId,
-        status: 'active',
-        dueType: previewDueType,
-        estimateMin: 15,
-        priorityScore: 50,
-        completionCriteria: '',
-        updatedAt: Date.now()
-      };
-      data.tasks.push(newTask);
+      if (previewParentId === null) {
+        // 親タスクとして登録
+        const categorySelect = document.getElementById('preview-category-select');
+        const category = categorySelect.value;
+
+        const newParent = {
+          id: Date.now(),
+          title,
+          category,
+          updatedAt: Date.now()
+        };
+        data.parentTasks.push(newParent);
+      } else {
+        // 子タスクとして登録
+        const newTask = {
+          id: Date.now(),
+          title,
+          parentId: previewParentId,
+          status: 'active',
+          dueType: previewDueType,
+          estimateMin: 15,
+          priorityScore: 50,
+          completionCriteria: '',
+          updatedAt: Date.now()
+        };
+        data.tasks.push(newTask);
+      }
+
       data.appState.todayFocusNeedsUpdate = true;
 
       // メモから削除して整理済みへ
@@ -1428,35 +1695,66 @@
 
       saveData();
       renderAll();
-      btn.closest('.preview-item').remove();
-      showToastWithUndo('タスクを追加しました');
+      closePreview();
+      showToastWithUndo(previewParentId === null ? '親タスクを追加しました' : 'タスクを追加しました');
     }
 
     function addKnowledgeFromPreview(title) {
       undoData = { type: 'addKnowledge', title };
 
+      const selectedTags = [];
+      document.querySelectorAll('#preview-tag-chips .chip.active').forEach(chip => {
+        const tag = data.tags.find(t => t.name === chip.textContent);
+        if (tag) selectedTags.push(tag.id);
+      });
+
       const newK = {
         id: Date.now(),
         title,
         url: '',
-        tags: [],
+        tags: selectedTags,
         updatedAt: Date.now()
       };
       data.knowledge.push(newK);
 
-      data.memo.unsorted = data.memo.unsorted.split('\n').filter(l => !l.includes('○○について')).join('\n');
+      data.memo.unsorted = data.memo.unsorted.split('\n').filter(l => !l.includes('USB-Cハブ')).join('\n');
       data.memo.sorted += '\n' + title;
 
       saveData();
       renderAll();
+      closePreview();
       showToastWithUndo('ナレッジを追加しました');
     }
 
     // ==================== タスク画面 ====================
+    function renderCategoryChips() {
+      const container = document.getElementById('category-chips');
+      container.innerHTML = `
+        <button class="chip ${data.appState.categoryFilter === null ? 'active' : ''}"
+                onclick="setCategoryFilter(null)">すべて</button>
+        ${categories.map(c => `
+          <button class="chip ${data.appState.categoryFilter === c ? 'active' : ''}"
+                  onclick="setCategoryFilter('${c}')">${c}</button>
+        `).join('')}
+      `;
+    }
+
+    function setCategoryFilter(category) {
+      data.appState.categoryFilter = category;
+      saveData();
+      renderParentTaskList();
+      renderCategoryChips();
+    }
+
     function renderParentTaskList() {
       const container = document.getElementById('parent-task-list');
 
-      container.innerHTML = data.parentTasks.map(parent => {
+      let filtered = data.parentTasks;
+      if (data.appState.categoryFilter !== null) {
+        filtered = data.parentTasks.filter(p => p.category === data.appState.categoryFilter);
+      }
+
+      container.innerHTML = filtered.map(parent => {
         const children = data.tasks.filter(t => t.parentId === parent.id);
         const done = children.filter(t => t.status === 'done').length;
         const total = children.length;
@@ -1464,12 +1762,17 @@
 
         return `
           <div class="parent-task-item" onclick="openChildList(${parent.id})">
+            <div class="parent-category">${parent.category}</div>
             <div class="parent-title">${parent.title}</div>
             <div class="parent-progress">${done}/${total} 完了</div>
             ${nextTask ? `<div class="parent-next"><span>次の一手:</span> ${nextTask.title}</div>` : ''}
           </div>
         `;
       }).join('');
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<p style="text-align:center;color:#8B7E74;padding:40px;">タスクがありません</p>';
+      }
     }
 
     function openChildList(parentId) {
@@ -1826,6 +2129,7 @@
 
       if (undoData.type === 'addTask') {
         data.tasks = data.tasks.filter(t => t.title !== undoData.title);
+        data.parentTasks = data.parentTasks.filter(p => p.title !== undoData.title);
       } else if (undoData.type === 'addKnowledge') {
         data.knowledge = data.knowledge.filter(k => k.title !== undoData.title);
       } else if (undoData.type === 'deleteTask' && undoData.task) {
@@ -1842,6 +2146,7 @@
     function renderAll() {
       renderMainTasks();
       renderMemo();
+      renderCategoryChips();
       renderParentTaskList();
       renderKnowledge();
     }
