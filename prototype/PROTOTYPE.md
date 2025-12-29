@@ -105,10 +105,11 @@
 
 ### Task（子タスク）
 ```js
-{ id, title, parentId, status, dueType, estimateMin, priorityScore, updatedAt }
+{ id, title, parentId, status, dueType, estimateMin, priorityScore, completionCriteria, updatedAt }
 // status: "active" | "waiting" | "someday" | "done"
 // dueType: "overdue" | "today" | "tomorrow" | "week" | "none"
 // priorityScore: 0-100（モックで固定値）
+// completionCriteria: 完了条件（「3つを更新」時にAIが生成、手動変更不可）
 ```
 
 ### Knowledge
@@ -139,16 +140,25 @@
   focusTimerRunning,     // カウントダウン実行中か
   currentParentId,       // タスク画面で選択中の親
   knowledgeTagFilter,    // ナレッジのタグフィルタ
-  memoTab                // "sorted" | "unsorted"
+  memoTab,               // "sorted" | "unsorted"
+  todayFocusIds,         // 今やる3つのタスクID配列
+  todayFocusNeedsUpdate  // true: 再計算が必要（タスク完了/追加/削除後）
 }
+```
+
+### TodaySchedule（モック用）
+```js
+{ time, title }
+// Googleカレンダー連携のモック表示用
+// 例: { time: "10:00", title: "週次ミーティング" }
 ```
 
 ---
 
 ## 5. localStorage仕様
 
-- key: `mitsudake_proto_v2`
-- 保存: `{ parentTasks, tasks, memo, knowledge, tags, appState }` を1つのJSONで保存
+- key: `mitsudake_proto_v3`
+- 保存: `{ parentTasks, tasks, memo, knowledge, tags, appState, todaySchedule }` を1つのJSONで保存
 - 起動時: keyあり→復元、なし→モック投入
 - リセット: メニューに「データリセット」→confirm→localStorage削除→モック再投入
 
@@ -166,13 +176,13 @@ const parentTasks = [
 ];
 
 const tasks = [
-  { id: 1, title: "企画書の構成を決める", parentId: 1, status: "active", dueType: "today", estimateMin: 30, priorityScore: 85, updatedAt: Date.now() },
-  { id: 2, title: "競合調査をまとめる", parentId: 1, status: "active", dueType: "week", estimateMin: 60, priorityScore: 70, updatedAt: Date.now() },
-  { id: 3, title: "資料の印刷", parentId: 2, status: "active", dueType: "tomorrow", estimateMin: 15, priorityScore: 75, updatedAt: Date.now() },
-  { id: 4, title: "アジェンダ作成", parentId: 2, status: "done", dueType: "today", estimateMin: 20, priorityScore: 80, updatedAt: Date.now() },
-  { id: 5, title: "返信メールを書く", parentId: 3, status: "active", dueType: "today", estimateMin: 20, priorityScore: 90, updatedAt: Date.now() },
-  { id: 6, title: "領収書をまとめる", parentId: 4, status: "waiting", dueType: "week", estimateMin: 10, priorityScore: 40, updatedAt: Date.now() },
-  { id: 7, title: "週末の予定を決める", parentId: 5, status: "someday", dueType: "none", estimateMin: 15, priorityScore: 20, updatedAt: Date.now() },
+  { id: 1, title: "企画書の構成を決める", parentId: 1, status: "active", dueType: "today", estimateMin: 30, priorityScore: 85, completionCriteria: "構成案をNotionに3パターン書き出す", updatedAt: Date.now() },
+  { id: 2, title: "競合調査をまとめる", parentId: 1, status: "active", dueType: "week", estimateMin: 60, priorityScore: 70, completionCriteria: "競合5社の比較表を作成する", updatedAt: Date.now() },
+  { id: 3, title: "資料の印刷", parentId: 2, status: "active", dueType: "tomorrow", estimateMin: 15, priorityScore: 75, completionCriteria: "10部印刷して会議室に置く", updatedAt: Date.now() },
+  { id: 4, title: "アジェンダ作成", parentId: 2, status: "done", dueType: "today", estimateMin: 20, priorityScore: 80, completionCriteria: "Slackで共有完了", updatedAt: Date.now() },
+  { id: 5, title: "返信メールを書く", parentId: 3, status: "active", dueType: "today", estimateMin: 20, priorityScore: 90, completionCriteria: "送信ボタンを押す", updatedAt: Date.now() },
+  { id: 6, title: "領収書をまとめる", parentId: 4, status: "waiting", dueType: "week", estimateMin: 10, priorityScore: 40, completionCriteria: "経理に提出完了", updatedAt: Date.now() },
+  { id: 7, title: "週末の予定を決める", parentId: 5, status: "someday", dueType: "none", estimateMin: 15, priorityScore: 20, completionCriteria: "カレンダーに予定を入れる", updatedAt: Date.now() },
 ];
 
 const memo = {
@@ -201,8 +211,16 @@ const appState = {
   focusTimerRunning: false,
   currentParentId: null,
   knowledgeTagFilter: null,
-  memoTab: "unsorted"
+  memoTab: "unsorted",
+  todayFocusIds: [5, 1, 3],  // 返信メール, 企画書構成, 資料印刷
+  todayFocusNeedsUpdate: false
 };
+
+const todaySchedule = [
+  { time: "10:00", title: "週次ミーティング" },
+  { time: "14:00", title: "1on1" },
+  { time: "16:00", title: "クライアントMTG" },
+];
 ```
 
 ---
@@ -218,14 +236,23 @@ const appState = {
 ```
 
 ### 7.1 メイン（今やる3つ）
-- 3枚カード固定（スクロールなし）
-- 右上: メニュー（データリセット）
-- カード内容:
+- **ヘッダー**: 「今やる「3つだけ」」（画像参照）
+- **「3つを更新」ボタン**:
+  - 押すと今やる3つを再計算（優先順位 + タスク選定ロジック）
+  - 既に計算済みで変更がなければ更新されない
+  - タスク完了/追加/削除後に押すと再計算される
+- 3枚カード（スクロールなし）:
   - 親タスク名（小）
-  - 子タスク名（大）
+  - **子タスク名（大きく表示）**
   - 見積もり時間、期限ラベル
   - **「今やる」ボタン** → 集中モードへ
-- 3つが変わるタイミング: タスク完了時 / 削除時のみ
+- **「待ち中」セクション**（左下）:
+  - status="waiting" のタスクを小さく表示
+  - タップで「待ち解除確認ダイアログ」を表示（7.6参照）
+- **今日のスケジュール**（モック表示）:
+  - Googleカレンダー連携のモック
+  - 固定データ: "10:00 週次ミーティング", "14:00 1on1" など
+- 右上: メニュー（データリセット）
 
 ### 7.2 メモ
 - **タブ**: 整理済み（小さく）/ 未整理（メイン）
@@ -234,6 +261,9 @@ const appState = {
 - プレビュー候補:
   - 親タスク候補を表示（モック固定）
   - 「変更」で親タスク選択可能
+  - **タスクの場合: 期限を提案**
+    - dueType選択: "today" | "tomorrow" | "week" | "none"
+    - 選択後に「追加」可能
   - 「追加」→ tasks/knowledgeに追加、メモから削除し整理済みへ
   - 「削除」→ 候補を破棄
   - **5秒以内の取り消し機能**（トースト）
@@ -277,15 +307,32 @@ const appState = {
 - タグ管理: 新規登録 / 削除可能
 
 ### 7.5 集中モード
+- **「これだけやれ」**（大きく表示）
 - 上部: 親タスク名（小）
-- 中央: 子タスク名（大きく）
+- 中央: **子タスク名（大きく強調表示）**
+- **補足情報**（小さく表示）:
+  - 予想時間（estimateMin）
+  - 〆切（dueType）
+  - 完了条件（completionCriteria）※AI生成、手動変更不可
 - **カウントダウンタイマー**: 見積もり時間から開始
   - 一時停止 / 再開ボタン
   - 時間超過時: 色が変わる（赤系）
 - 「詳細を見る」→ 親タスクに紐づく上位3件の子タスク表示
-- 下部: 「完了した」ボタン
+- 下部ボタン:
+  - **「完了した」ボタン** → status=done、トースト、メインへ戻る
+  - **「待ち」ボタン** → status=waiting、待ち中セクションへ移動、メインへ戻る
 - 左上: ×（閉じる）
-- 完了 → status=done、トースト、メインへ戻る
+
+### 7.6 待ち解除確認ダイアログ
+- **トリガー**: メイン画面の「待ち中」セクションのタスクをタップ
+- **表示内容**:
+  - タスク名（大きく）
+  - 「返事が来ましたか？」
+- **ボタン**:
+  - **「はい」** → status を "active" に変更、todayFocusNeedsUpdate を true に、ダイアログを閉じる
+  - **「詳細を見る」** → 子詳細（編集画面）へ遷移
+  - **「まだ待ち」** → 何もせずダイアログを閉じる
+- **UI**: センター配置のモーダルダイアログ（ボトムシートではない）
 
 ---
 
@@ -299,13 +346,17 @@ const appState = {
 
 ### メイン
 - [ ] 3カードの視認性は十分
+- [ ] タスク名が大きく表示され読みやすい
 - [ ] 「今やる」ボタンの意図が伝わる
-- [ ] カウントダウンがプレッシャーになりすぎない
+- [ ] 「3つを更新」ボタンの発見しやすさ
+- [ ] 「待ち中」セクションの視認性
+- [ ] 今日のスケジュール表示が有用か
 
 ### メモ
 - [ ] 整理済み/未整理タブの切替が直感的
 - [ ] 整理整頓プレビューの理解しやすさ
 - [ ] 親タスク選択UIが使いやすい
+- [ ] 期限選択（dueType）が直感的
 - [ ] 5秒取り消しが発見しやすい
 
 ### タスク
@@ -319,9 +370,19 @@ const appState = {
 - [ ] タグのサジェスト/新規作成が直感的
 
 ### 集中モード
+- [ ] 「これだけやれ」の強調が効果的
+- [ ] タスク名が大きく表示され集中できる
+- [ ] 完了条件の表示が有用
 - [ ] カウントダウンの視認性
 - [ ] 一時停止/再開が分かりやすい
+- [ ] 「完了」「待ち」ボタンの使い分けが明確
 - [ ] 「詳細を見る」で表示される情報が有用
+
+### 待ち解除フロー
+- [ ] 「待ち中」タスクのタップで確認ダイアログが表示される
+- [ ] 「返事が来ましたか？」の意図が伝わる
+- [ ] 3つのボタンの役割が明確
+- [ ] 「はい」後にタスクがアクティブに戻る
 
 ---
 
@@ -337,6 +398,18 @@ const appState = {
   - メモの整理済み/未整理の分離が必要
   - ナレッジにURL+タグ機能が必要
 - 次のアクション: PROTOTYPE.md更新、index.html v2作成
+
+### 2025-12-29（v2検証）
+- 実施環境: ローカル / Chrome / Mac
+- 結果: v2実装完了、追加フィードバックあり
+- 気づき:
+  - 「3つを更新」ボタンで手動再計算が必要
+  - 集中画面に「これだけやれ」の強調表示が欲しい
+  - 「待ち」状態への遷移ボタンが必要
+  - 完了条件（completionCriteria）の表示が必要
+  - Googleカレンダー連携（モック）でスケジュール表示
+  - メモ→タスク追加時に期限選択が必要
+- 次のアクション: PROTOTYPE.md v3更新、index.html v3作成
 
 ### YYYY-MM-DD:
 - 実施環境:
