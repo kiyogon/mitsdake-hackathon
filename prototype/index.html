@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>MITSUDAKE Prototype v4</title>
+  <title>MITSUDAKE Prototype v7</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Rounded+Mplus+1c:wght@400;500;600;700&display=swap');
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -31,7 +31,7 @@
       flex-direction: column;
     }
 
-    /* タブナビ */
+    /* タブナビ（5タブ：4つは大きめ文字、1つは小さいアイコン） */
     .tab-nav {
       display: flex;
       border-bottom: 1px solid #E5DFD6;
@@ -40,7 +40,7 @@
     }
     .tab-item {
       flex: 1;
-      padding: 12px 8px;
+      padding: 12px 4px;
       text-align: center;
       font-size: 14px;
       font-weight: 500;
@@ -53,6 +53,10 @@
     .tab-item.active {
       color: #C4785C;
       border-bottom-color: #C4785C;
+    }
+    .tab-item.tab-icon-only {
+      flex: 0.5;
+      font-size: 16px;
     }
 
     /* スライダー */
@@ -108,30 +112,27 @@
     .btn-secondary { background: #F5E6DF; color: #C4785C; }
     .btn-warning { background: #D4A84B; color: #FFFFFF; }
     .btn-small { padding: 6px 12px; font-size: 12px; }
-    .btn-icon {
-      width: 32px; height: 32px;
-      padding: 0;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 16px;
-      background: #F5E6DF;
-      color: #C4785C;
-    }
-
-    /* 更新ボタン */
-    .btn-refresh {
+    .btn-ai {
       padding: 6px 12px;
-      font-size: 12px;
-      background: #EDE8E0;
-      color: #8B7E74;
-      border: 1px solid #E5DFD6;
+      font-size: 11px;
+      background: linear-gradient(135deg, #C4785C, #D4A84B);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 16px;
     }
-    .btn-refresh.needs-update {
-      background: #F5E6DF;
-      color: #C4785C;
-      border-color: #C4785C;
+    .btn-ai.disabled {
+      background: #B5A99A;
+      cursor: not-allowed;
+      opacity: 0.7;
+    }
+    /* 集中するボタン（改行入り） */
+    .btn-focus {
+      padding: 8px 12px;
+      font-size: 12px;
+      line-height: 1.3;
+      white-space: pre;
+      text-align: center;
+      flex-shrink: 0;
     }
 
     /* タスクカード（メイン） */
@@ -142,16 +143,16 @@
       padding: 16px;
       margin-bottom: 12px;
     }
-    .task-card.done { opacity: 0.5; }
-    .task-parent { font-size: 12px; color: #8B7E74; margin-bottom: 4px; }
-    .task-title-row {
+    .task-parent-title { font-size: 12px; color: #8B7E74; margin-bottom: 4px; line-height: 1.4; }
+    .task-next-row {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
       gap: 12px;
       margin-bottom: 8px;
     }
-    .task-title { font-size: 18px; font-weight: 600; color: #3D3630; line-height: 1.4; flex: 1; }
+    .task-next-step { font-size: 16px; font-weight: 600; color: #3D3630; line-height: 1.4; flex: 1; }
+    .task-next-label { font-size: 11px; color: #C4785C; margin-bottom: 2px; }
     .task-meta { font-size: 12px; color: #8B7E74; display: flex; gap: 8px; align-items: center; }
     .due-label {
       padding: 2px 6px;
@@ -190,14 +191,12 @@
       font-weight: 500;
     }
     .waiting-item {
-      font-size: 13px;
+      font-size: 12px;
       color: #3D3630;
       padding: 6px 0;
       border-bottom: 1px solid #E5DFD6;
       cursor: pointer;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      line-height: 1.4;
     }
     .waiting-item:last-child { border-bottom: none; }
     .waiting-item:hover { color: #C4785C; }
@@ -219,14 +218,12 @@
       font-weight: 500;
     }
     .schedule-item {
-      font-size: 13px;
+      font-size: 12px;
       color: #3D3630;
       padding: 4px 0;
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
+      line-height: 1.4;
     }
-    .schedule-time { color: #C4785C; font-weight: 500; min-width: 45px; }
+    .schedule-time { color: #C4785C; font-weight: 500; }
 
     /* メモタブ */
     .memo-tabs {
@@ -292,42 +289,25 @@
     }
     .chip.active { background: #F5E6DF; color: #C4785C; }
 
-    /* 親タスクリスト */
-    .parent-task-item {
+    /* タスクリスト */
+    .task-list-item {
       background: #F5F1EB;
       border: 1px solid #E5DFD6;
       border-radius: 12px;
       padding: 16px;
       margin-bottom: 8px;
       cursor: pointer;
-    }
-    .parent-task-item:hover { border-color: #C4785C; }
-    .parent-title { font-size: 16px; font-weight: 500; color: #3D3630; margin-bottom: 4px; }
-    .parent-category { font-size: 11px; color: #8B7E74; margin-bottom: 4px; }
-    .parent-progress { font-size: 12px; color: #8B7E74; margin-bottom: 4px; }
-    .parent-next { font-size: 12px; color: #C4785C; }
-    .parent-next span { color: #8B7E74; }
-
-    /* 子タスクリスト */
-    .child-task-item {
-      background: #F5F1EB;
-      border-radius: 8px;
-      padding: 12px 16px;
-      margin-bottom: 8px;
       position: relative;
-      overflow: hidden;
-      cursor: pointer;
     }
-    .child-task-item.done { opacity: 0.5; }
-    .child-task-item.waiting { background: #EDE8E0; }
-    .child-task-content {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .child-title { font-size: 14px; color: #3D3630; }
-    .child-meta { font-size: 12px; color: #8B7E74; }
-    .child-status { font-size: 11px; color: #D4A84B; }
+    .task-list-item:hover { border-color: #C4785C; }
+    .task-list-item.done { opacity: 0.5; }
+    .task-list-item.waiting { background: #EDE8E0; }
+    .task-list-title { font-size: 14px; font-weight: 500; color: #3D3630; margin-bottom: 4px; }
+    .task-list-category { font-size: 11px; color: #8B7E74; margin-bottom: 4px; }
+    .task-list-meta { font-size: 12px; color: #8B7E74; margin-bottom: 4px; }
+    .task-list-next { font-size: 12px; color: #C4785C; }
+    .task-list-next span { color: #8B7E74; }
+    .task-status { font-size: 11px; color: #D4A84B; }
     .swipe-hint {
       font-size: 11px;
       color: #B5A99A;
@@ -345,7 +325,22 @@
       cursor: pointer;
     }
     .knowledge-card:hover { border-color: #C4785C; }
-    .knowledge-title { font-size: 14px; color: #3D3630; margin-bottom: 4px; }
+    .knowledge-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 4px;
+    }
+    .knowledge-title { font-size: 14px; color: #3D3630; flex: 1; }
+    .knowledge-stage {
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 500;
+      margin-left: 8px;
+    }
+    .knowledge-stage.trial { background: #EDE8E0; color: #8B7E74; }
+    .knowledge-stage.proved { background: #D4A84B; color: #FFFFFF; }
     .knowledge-url { font-size: 12px; color: #C4785C; margin-bottom: 8px; word-break: break-all; }
     .knowledge-tags { display: flex; gap: 4px; flex-wrap: wrap; }
     .tag {
@@ -363,7 +358,7 @@
       bottom: 0;
       left: 0;
       width: 100%;
-      max-height: 80%;
+      max-height: 85%;
       background: #FAF8F5;
       border-radius: 16px 16px 0 0;
       box-shadow: 0 -2px 10px rgba(61, 54, 48, 0.08);
@@ -420,7 +415,7 @@
       text-align: center;
     }
     .modal-dialog.active { display: block; }
-    .modal-title { font-size: 16px; font-weight: 600; color: #3D3630; margin-bottom: 8px; }
+    .modal-title { font-size: 14px; font-weight: 600; color: #3D3630; margin-bottom: 8px; line-height: 1.4; }
     .modal-message { font-size: 14px; color: #8B7E74; margin-bottom: 20px; }
     .modal-buttons { display: flex; flex-direction: column; gap: 8px; }
     .modal-buttons .btn { width: 100%; }
@@ -441,52 +436,81 @@
     .form-input:focus, .form-select:focus { outline: none; border-color: #C4785C; }
     .form-actions { display: flex; gap: 8px; margin-top: 16px; }
     .form-actions .btn { flex: 1; }
-
-    /* 期限選択 */
-    .due-select {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-top: 8px;
-    }
-    .due-option {
-      padding: 8px 12px;
-      border-radius: 8px;
-      font-size: 13px;
-      background: #EDE8E0;
-      color: #8B7E74;
-      border: 1px solid transparent;
-      cursor: pointer;
-    }
-    .due-option.active {
-      background: #F5E6DF;
-      color: #C4785C;
-      border-color: #C4785C;
-    }
-
-    /* 種別選択 */
-    .type-select {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .type-option {
-      flex: 1;
-      padding: 10px;
+    .form-readonly {
+      background: #F5F1EB;
+      padding: 10px 12px;
       border-radius: 8px;
       font-size: 14px;
-      font-weight: 500;
+      color: #8B7E74;
+    }
+
+    /* プレビューアイテム（コンパクト） */
+    .preview-item {
+      background: #F5F1EB;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .preview-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .preview-title {
+      font-size: 14px;
+      color: #3D3630;
+      line-height: 1.4;
+      flex: 1;
+    }
+    .preview-buttons {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .preview-btn {
+      padding: 4px 8px;
+      font-size: 11px;
+      border-radius: 4px;
+      border: none;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .preview-btn-delete { background: #EDE8E0; color: #8B7E74; }
+    .preview-btn-add { background: #C4785C; color: #FFFFFF; }
+    .type-chips {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .type-chip {
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 12px;
+      border: none;
+      cursor: pointer;
       background: #EDE8E0;
       color: #8B7E74;
-      border: 1px solid transparent;
+      font-family: inherit;
+    }
+    .type-chip.active { background: #F5E6DF; color: #C4785C; }
+    .due-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .due-chip {
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 12px;
+      border: none;
       cursor: pointer;
-      text-align: center;
+      background: #EDE8E0;
+      color: #8B7E74;
+      font-family: inherit;
     }
-    .type-option.active {
-      background: #F5E6DF;
-      color: #C4785C;
-      border-color: #C4785C;
-    }
+    .due-chip.active { background: #F5E6DF; color: #C4785C; }
 
     /* 集中モード */
     .focus-mode {
@@ -522,19 +546,84 @@
       align-items: center;
       text-align: center;
     }
-    .focus-label {
-      font-size: 16px;
-      color: #8B7E74;
-      margin-bottom: 8px;
-    }
     .focus-koredake {
       font-size: 28px;
       font-weight: 700;
       color: #C4785C;
       margin-bottom: 16px;
     }
-    .focus-parent { font-size: 14px; color: #8B7E74; margin-bottom: 4px; }
-    .focus-title { font-size: 26px; font-weight: 600; color: #3D3630; margin-bottom: 16px; line-height: 1.4; }
+    .focus-next-step {
+      font-size: 32px;
+      font-weight: 600;
+      color: #3D3630;
+      line-height: 1.3;
+      margin-bottom: 16px;
+      padding: 0 8px;
+    }
+    .focus-info-list {
+      font-size: 14px;
+      color: #8B7E74;
+      margin-bottom: 16px;
+      text-align: left;
+      width: 100%;
+    }
+    .focus-info-row {
+      margin-bottom: 4px;
+    }
+    .focus-task-accordion {
+      background: #F5F1EB;
+      border-radius: 8px 8px 0 0;
+      padding: 12px;
+      cursor: pointer;
+      width: 100%;
+      text-align: left;
+      display: flex;
+      align-items: flex-start;
+      gap: 4px;
+    }
+    .focus-task-accordion.closed {
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+    .focus-task-accordion:hover {
+      background: #EDE8E0;
+    }
+    .focus-task-title {
+      font-size: 14px;
+      color: #3D3630;
+      line-height: 1.4;
+      flex: 1;
+    }
+    .focus-accordion-arrow {
+      font-size: 12px;
+      color: #8B7E74;
+      flex-shrink: 0;
+    }
+    .focus-accordion {
+      display: none;
+      width: 100%;
+      background: #F5F1EB;
+      border-radius: 0 0 8px 8px;
+      margin-bottom: 16px;
+    }
+    .focus-accordion.open {
+      display: block;
+    }
+    .focus-subtasks {
+      padding: 4px 12px 12px 12px;
+    }
+    .focus-subtask-item {
+      font-size: 13px;
+      color: #8B7E74;
+      padding: 4px 0;
+      padding-left: 12px;
+      position: relative;
+    }
+    .focus-subtask-item::before {
+      content: "・";
+      position: absolute;
+      left: 0;
+    }
     .focus-info {
       font-size: 13px;
       color: #8B7E74;
@@ -560,29 +649,6 @@
       gap: 8px;
       margin-bottom: 24px;
     }
-    .focus-details-toggle {
-      font-size: 14px;
-      color: #C4785C;
-      background: none;
-      border: none;
-      cursor: pointer;
-      margin-bottom: 16px;
-      font-family: inherit;
-    }
-    .focus-details {
-      display: none;
-      width: 100%;
-      padding: 16px;
-      background: #F5F1EB;
-      border-radius: 12px;
-      text-align: left;
-      font-size: 14px;
-      color: #3D3630;
-      margin-bottom: 16px;
-    }
-    .focus-details.active { display: block; }
-    .focus-sibling { padding: 8px 0; border-bottom: 1px solid #E5DFD6; }
-    .focus-sibling:last-child { border-bottom: none; }
     .focus-buttons {
       display: flex;
       gap: 12px;
@@ -615,19 +681,6 @@
     }
 
     /* 設定画面 */
-    .settings-screen {
-      display: none;
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      background: #FAF8F5;
-      z-index: 200;
-      overflow-y: auto;
-    }
-    .settings-screen.active { display: block; }
-    .settings-content { padding: 16px; }
     .settings-tabs {
       display: flex;
       gap: 8px;
@@ -705,47 +758,7 @@
       font-family: inherit;
     }
 
-    /* メニュー */
-    .menu {
-      display: none;
-      position: absolute;
-      top: 50px;
-      right: 16px;
-      background: #FAF8F5;
-      border-radius: 8px;
-      box-shadow: 0 2px 10px rgba(61, 54, 48, 0.1);
-      border: 1px solid #E5DFD6;
-      z-index: 100;
-    }
-    .menu.active { display: block; }
-    .menu-item {
-      padding: 12px 16px;
-      font-size: 14px;
-      cursor: pointer;
-      border: none;
-      background: none;
-      width: 100%;
-      text-align: left;
-      font-family: inherit;
-      color: #3D3630;
-    }
-    .menu-item:hover { background: #F5F1EB; }
-    .menu-item.danger { color: #C45C5C; }
-
-    /* プレビュー候補 */
-    .preview-item {
-      background: #F5F1EB;
-      border-radius: 8px;
-      padding: 12px;
-      margin-bottom: 8px;
-    }
-    .preview-label { font-size: 11px; color: #8B7E74; margin-bottom: 4px; }
-    .preview-title { font-size: 14px; color: #3D3630; margin-bottom: 8px; }
-    .preview-parent { font-size: 12px; color: #C4785C; margin-bottom: 8px; }
-    .preview-actions { display: flex; gap: 8px; }
-    .preview-note { font-size: 11px; color: #8B7E74; margin-top: 4px; font-style: italic; }
-
-    /* サブ画面（タスク詳細など） */
+    /* サブ画面 */
     .sub-screen {
       display: none;
       position: absolute;
@@ -759,29 +772,68 @@
     }
     .sub-screen.active { display: block; }
     .sub-screen-content { padding: 16px; }
+
+    /* ステージ切り替えチップ */
+    .stage-chips {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .stage-chip {
+      flex: 1;
+      padding: 8px;
+      font-size: 12px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      background: #EDE8E0;
+      color: #8B7E74;
+      font-family: inherit;
+      text-align: center;
+    }
+    .stage-chip.active { background: #F5E6DF; color: #C4785C; }
+    .stage-chip.proved.active { background: #D4A84B; color: #FFFFFF; }
+
+    /* ナレッジステージフィルター */
+    .stage-filter-chips {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .stage-filter-chip {
+      padding: 6px 12px;
+      border-radius: 16px;
+      font-size: 12px;
+      font-weight: 500;
+      background: #EDE8E0;
+      color: #8B7E74;
+      border: none;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .stage-filter-chip.active { background: #F5E6DF; color: #C4785C; }
+    .stage-filter-chip.proved.active { background: #D4A84B; color: #FFFFFF; }
   </style>
 </head>
 <body>
   <div class="phone-frame">
-    <!-- タブナビ -->
+    <!-- タブナビ（5タブ：4つは大きめ文字、1つは小さいアイコン） -->
     <nav class="tab-nav">
       <button class="tab-item active" data-screen="0">メイン</button>
       <button class="tab-item" data-screen="1">メモ</button>
       <button class="tab-item" data-screen="2">タスク</button>
       <button class="tab-item" data-screen="3">ナレッジ</button>
+      <button class="tab-item tab-icon-only" data-screen="4">👤</button>
     </nav>
 
-    <!-- スライダー -->
+    <!-- スライダー（5画面） -->
     <div class="slider" id="slider">
       <div class="slider-inner" id="slider-inner">
         <!-- メイン画面 -->
         <div class="screen" id="screen-main">
           <div class="header">
             <h1>今やる「3つだけ」</h1>
-            <div class="header-actions">
-              <button class="btn btn-refresh" id="refresh-btn" onclick="refreshTodayFocus()">3つを更新</button>
-              <button class="btn btn-icon" onclick="openSettings()" title="設定">⚙</button>
-            </div>
+            <button class="btn btn-ai" id="refresh-btn" onclick="refreshTodayFocus()">AIで3つを再提案</button>
           </div>
           <div id="main-tasks"></div>
           <div class="bottom-sections" id="bottom-sections">
@@ -794,7 +846,7 @@
         <div class="screen" id="screen-memo">
           <div class="header">
             <h1>メモ</h1>
-            <button class="btn btn-primary btn-small" onclick="openPreview()">整理整頓</button>
+            <button class="btn btn-ai" onclick="openPreview()">AIで整理提案</button>
           </div>
           <div class="memo-tabs">
             <button class="memo-tab" onclick="setMemoTab('sorted')">整理済み<span class="count" id="sorted-count">0</span></button>
@@ -811,45 +863,69 @@
             <h1>タスク</h1>
           </div>
           <div class="chips" id="category-chips"></div>
-          <div id="parent-task-list"></div>
+          <div id="task-list"></div>
+          <p class="swipe-hint">← 左スワイプ: 完了 / 右スワイプ: 削除 →</p>
         </div>
 
         <!-- ナレッジ画面 -->
         <div class="screen" id="screen-knowledge">
           <div class="header">
             <h1>ナレッジ</h1>
-            <button class="btn btn-secondary btn-small" onclick="openTagManage()">タグ管理</button>
+            <div class="header-actions">
+              <button class="btn btn-secondary btn-small" onclick="openTagManage()">タグ管理</button>
+              <button class="btn btn-primary btn-small" onclick="openNewKnowledge()">新規</button>
+            </div>
           </div>
+          <div class="stage-filter-chips" id="stage-filter-chips"></div>
           <div class="chips" id="tag-chips"></div>
           <div id="knowledge-list"></div>
         </div>
-      </div>
-    </div>
 
-    <!-- 子タスク一覧サブ画面 -->
-    <div class="sub-screen" id="child-list-screen">
-      <div class="sub-screen-content">
-        <div class="header">
-          <button class="back-btn" onclick="closeChildList()">←</button>
-          <h1 id="child-list-title">子タスク</h1>
-          <div></div>
+        <!-- 設定画面（5番目のタブ） -->
+        <div class="screen" id="screen-settings">
+          <div class="header">
+            <h1>設定</h1>
+          </div>
+          <div class="settings-tabs">
+            <button class="settings-tab active" onclick="setSettingsTab('memo')">メモ</button>
+            <button class="settings-tab" onclick="setSettingsTab('summary')">要約</button>
+          </div>
+          <div id="settings-memo-content">
+            <p class="settings-description">どんなことを得意（例：上流工程）としていて、どの会社（事業会社？SIer？SES？コンサル？）でどんなプロジェクトに所属し、どんなこと（例：PM）をやっているか入力してください。この情報は、3つだけの抽出やタスク・ナレッジの判定に利用されます。</p>
+            <textarea class="settings-textarea" id="profile-memo" placeholder="例: SIerで金融系プロジェクトのPMをしている。上流工程が得意で、要件定義やステークホルダー調整が主な業務..." oninput="saveProfileMemo()"></textarea>
+            <div style="margin-top: 16px; text-align: center;">
+              <button class="btn btn-ai" style="padding: 10px 20px; font-size: 14px;" onclick="generateSummary()">AIで要約する</button>
+            </div>
+          </div>
+          <div id="settings-summary-content" style="display: none;">
+            <p class="settings-description">AIがあなたの情報を分析し、タスク管理のアドバイスを生成しました。</p>
+            <div class="settings-summary" id="profile-summary"></div>
+          </div>
+          <div class="settings-divider"></div>
+          <button class="btn btn-secondary" style="width: 100%; color: #C45C5C;" onclick="resetData()">データリセット</button>
         </div>
-        <div id="child-task-list"></div>
-        <p class="swipe-hint">← 左スワイプ: 完了 / 右スワイプ: 削除 →</p>
       </div>
     </div>
 
-    <!-- 子タスク詳細サブ画面 -->
-    <div class="sub-screen" id="child-detail-screen">
+    <!-- タスク詳細サブ画面 -->
+    <div class="sub-screen" id="task-detail-screen">
       <div class="sub-screen-content">
         <div class="header">
-          <button class="back-btn" onclick="closeChildDetail()">←</button>
+          <button class="back-btn" onclick="closeTaskDetail()">←</button>
           <h1>タスク詳細</h1>
           <div></div>
         </div>
         <div class="form-field">
           <label class="form-label">タイトル</label>
           <input type="text" class="form-input" id="detail-title">
+        </div>
+        <div class="form-field">
+          <label class="form-label">カテゴリ</label>
+          <select class="form-select" id="detail-category">
+            <option value="仕事">仕事</option>
+            <option value="プライベート">プライベート</option>
+            <option value="その他">その他</option>
+          </select>
         </div>
         <div class="form-field">
           <label class="form-label">見積もり（分）</label>
@@ -875,50 +951,18 @@
           </select>
         </div>
         <div class="form-field">
-          <label class="form-label">親タスク</label>
-          <select class="form-select" id="detail-parentId"></select>
+          <label class="form-label">次の一手（AI生成）</label>
+          <div class="form-readonly" id="detail-nextStep">-</div>
+        </div>
+        <div class="form-field">
+          <label class="form-label">完了条件（AI生成）</label>
+          <div class="form-readonly" id="detail-criteria">-</div>
         </div>
         <div class="form-actions">
           <button class="btn btn-secondary" onclick="deleteTaskFromDetail()">削除</button>
           <button class="btn btn-primary" onclick="saveTaskDetail()">保存</button>
         </div>
       </div>
-    </div>
-
-    <!-- 設定画面 -->
-    <div class="settings-screen" id="settings-screen">
-      <div class="settings-content">
-        <div class="header">
-          <button class="back-btn" onclick="closeSettings()">×</button>
-          <h1>設定</h1>
-          <div></div>
-        </div>
-        <div class="settings-tabs">
-          <button class="settings-tab active" onclick="setSettingsTab('memo')">メモ</button>
-          <button class="settings-tab" onclick="setSettingsTab('summary')">要約</button>
-        </div>
-        <div id="settings-memo-content">
-          <p class="settings-description">あなたの情報を入力してください。AIがタスク管理に役立つアドバイスを生成します。</p>
-          <textarea class="settings-textarea" id="profile-memo" placeholder="例: 朝型で、集中力は午前中が高い。会議が多い曜日は火曜と木曜..." oninput="saveProfileMemo()"></textarea>
-          <div style="margin-top: 16px; text-align: center;">
-            <button class="btn btn-primary" onclick="generateSummary()">要約する</button>
-          </div>
-        </div>
-        <div id="settings-summary-content" style="display: none;">
-          <p class="settings-description">AIがあなたの情報を分析し、タスク管理のアドバイスを生成しました。</p>
-          <div class="settings-summary" id="profile-summary"></div>
-          <div style="margin-top: 16px; text-align: center;">
-            <button class="btn btn-secondary" onclick="generateSummary()">再生成</button>
-          </div>
-        </div>
-        <div class="settings-divider"></div>
-        <button class="btn btn-secondary" style="width: 100%; color: #C45C5C;" onclick="resetData()">データリセット</button>
-      </div>
-    </div>
-
-    <!-- メニュー -->
-    <div class="menu" id="menu">
-      <button class="menu-item danger" onclick="resetData()">データリセット</button>
     </div>
 
     <!-- オーバーレイ -->
@@ -935,10 +979,10 @@
       </div>
     </div>
 
-    <!-- 整理整頓プレビュー -->
+    <!-- AIで整理提案プレビュー -->
     <div class="bottom-sheet" id="preview-sheet">
       <div class="bottom-sheet-header">
-        <h2>整理結果</h2>
+        <h2>AIで整理提案</h2>
         <button class="close-btn" onclick="closePreview()">×</button>
       </div>
       <div class="bottom-sheet-content" id="preview-content"></div>
@@ -947,7 +991,7 @@
     <!-- ナレッジ編集シート -->
     <div class="bottom-sheet" id="knowledge-sheet">
       <div class="bottom-sheet-header">
-        <h2>ナレッジ編集</h2>
+        <h2 id="knowledge-sheet-title">ナレッジ編集</h2>
         <button class="close-btn" onclick="closeKnowledgeSheet()">×</button>
       </div>
       <div class="bottom-sheet-content">
@@ -963,7 +1007,14 @@
           <label class="form-label">タグ</label>
           <div class="chips" id="knowledge-tag-select"></div>
         </div>
-        <div class="form-actions">
+        <div class="form-field">
+          <label class="form-label">ステージ</label>
+          <div class="stage-chips" id="knowledge-stage-select">
+            <button class="stage-chip" onclick="setKnowledgeStage('trial')">お試し</button>
+            <button class="stage-chip proved" onclick="setKnowledgeStage('proved')">実証済み</button>
+          </div>
+        </div>
+        <div class="form-actions" id="knowledge-actions">
           <button class="btn btn-secondary" onclick="deleteKnowledge()">削除</button>
           <button class="btn btn-primary" onclick="saveKnowledge()">保存</button>
         </div>
@@ -996,19 +1047,23 @@
       </div>
       <div class="focus-content">
         <div class="focus-koredake">これだけやれ</div>
-        <div class="focus-parent" id="focus-parent"></div>
-        <div class="focus-title" id="focus-title"></div>
-        <div class="focus-info" id="focus-info">
-          <div class="focus-info-item"><span class="focus-info-label">予想時間:</span> <span id="focus-estimate"></span></div>
-          <div class="focus-info-item"><span class="focus-info-label">〆切:</span> <span id="focus-due"></span></div>
-          <div class="focus-info-item"><span class="focus-info-label">完了条件:</span> <span id="focus-criteria"></span></div>
+        <div class="focus-next-step" id="focus-next-step"></div>
+        <div class="focus-info-list">
+          <div class="focus-info-row">予想時間: <span id="focus-estimate"></span></div>
+          <div class="focus-info-row">〆切: <span id="focus-due"></span></div>
+          <div class="focus-info-row">完了条件: <span id="focus-criteria"></span></div>
+        </div>
+        <div class="focus-task-accordion" onclick="toggleFocusDetail()">
+          <span class="focus-task-title" id="focus-task-title"></span>
+          <span class="focus-accordion-arrow" id="focus-accordion-arrow">▼</span>
+        </div>
+        <div class="focus-accordion" id="focus-accordion">
+          <div class="focus-subtasks" id="focus-subtasks"></div>
         </div>
         <div class="focus-timer" id="focus-timer">00:00</div>
         <div class="focus-timer-controls">
           <button class="btn btn-secondary btn-small" id="timer-toggle" onclick="toggleTimer()">一時停止</button>
         </div>
-        <button class="focus-details-toggle" onclick="toggleFocusDetails()">他のタスクを見る</button>
-        <div class="focus-details" id="focus-details"></div>
       </div>
       <div class="focus-buttons">
         <button class="focus-complete-btn" onclick="completeTask()">完了した</button>
@@ -1025,31 +1080,24 @@
 
   <script>
     // ==================== データ ====================
-    const STORAGE_KEY = 'mitsudake_proto_v4';
+    const STORAGE_KEY = 'mitsudake_proto_v9';
     const categories = ["仕事", "プライベート", "その他"];
 
-    const defaultParentTasks = [
-      { id: 1, title: "新規プロジェクト提案", category: "仕事", updatedAt: Date.now() },
-      { id: 2, title: "週次ミーティング準備", category: "仕事", updatedAt: Date.now() },
-      { id: 3, title: "クライアント対応", category: "仕事", updatedAt: Date.now() },
-      { id: 4, title: "経費精算", category: "プライベート", updatedAt: Date.now() },
-      { id: 5, title: "趣味の時間", category: "その他", updatedAt: Date.now() },
-    ];
-
+    // タスク（親タスク概念は廃止、フラットな構造）
     const defaultTasks = [
-      { id: 1, title: "企画書の構成を決める", parentId: 1, status: "active", dueType: "today", estimateMin: 30, priorityScore: 85, completionCriteria: "構成案をNotionに3パターン書き出す", updatedAt: Date.now() },
-      { id: 2, title: "競合調査をまとめる", parentId: 1, status: "active", dueType: "week", estimateMin: 60, priorityScore: 70, completionCriteria: "競合5社の比較表を作成する", updatedAt: Date.now() },
-      { id: 3, title: "資料の印刷", parentId: 2, status: "active", dueType: "tomorrow", estimateMin: 15, priorityScore: 75, completionCriteria: "10部印刷して会議室に置く", updatedAt: Date.now() },
-      { id: 4, title: "アジェンダ作成", parentId: 2, status: "done", dueType: "today", estimateMin: 20, priorityScore: 80, completionCriteria: "Slackで共有完了", updatedAt: Date.now() },
-      { id: 5, title: "返信メールを書く", parentId: 3, status: "active", dueType: "today", estimateMin: 20, priorityScore: 90, completionCriteria: "送信ボタンを押す", updatedAt: Date.now() },
-      { id: 6, title: "領収書をまとめる", parentId: 4, status: "waiting", dueType: "week", estimateMin: 10, priorityScore: 40, completionCriteria: "経理に提出完了", updatedAt: Date.now() },
-      { id: 7, title: "週末の予定を決める", parentId: 5, status: "someday", dueType: "someday", estimateMin: 15, priorityScore: 20, completionCriteria: "カレンダーに予定を入れる", updatedAt: Date.now() },
-      { id: 8, title: "飲み会の予約確認", parentId: 5, status: "waiting", dueType: "tomorrow", estimateMin: 5, priorityScore: 60, completionCriteria: "予約完了メールを受け取る", updatedAt: Date.now() },
+      { id: 1, title: "新規プロジェクトの企画書構成案を作成して関係者にレビュー依頼する", category: "仕事", status: "active", dueType: "today", estimateMin: 30, priorityScore: 85, completionCriteria: "構成案をNotionに3パターン書き出す", nextStep: "Notionを開いて構成案を書き始める", updatedAt: Date.now() },
+      { id: 2, title: "競合5社の製品比較調査をまとめてスプレッドシートに整理する", category: "仕事", status: "active", dueType: "week", estimateMin: 60, priorityScore: 70, completionCriteria: "競合5社の比較表を作成する", nextStep: "競合リストをピックアップする", updatedAt: Date.now() },
+      { id: 3, title: "週次ミーティング用の資料を10部印刷して会議室に配置する", category: "仕事", status: "active", dueType: "tomorrow", estimateMin: 15, priorityScore: 75, completionCriteria: "10部印刷して会議室に置く", nextStep: "プリンターの用紙を確認する", updatedAt: Date.now() },
+      { id: 4, title: "クライアントからの問い合わせメールに詳細な回答を返信する", category: "仕事", status: "active", dueType: "today", estimateMin: 20, priorityScore: 90, completionCriteria: "送信ボタンを押す", nextStep: "メールを開いて返信文を書く", updatedAt: Date.now() },
+      { id: 5, title: "今月分の経費精算用に領収書をまとめて経理部に提出する", category: "仕事", status: "waiting", dueType: "week", estimateMin: 10, priorityScore: 40, completionCriteria: "経理に提出完了", nextStep: null, updatedAt: Date.now() },
+      { id: 6, title: "週末の予定を家族と相談してカレンダーに登録する", category: "プライベート", status: "someday", dueType: "someday", estimateMin: 15, priorityScore: 20, completionCriteria: "カレンダーに予定を入れる", nextStep: null, updatedAt: Date.now() },
+      { id: 7, title: "忘年会の会場予約が確定したかお店に電話で確認する", category: "プライベート", status: "waiting", dueType: "tomorrow", estimateMin: 5, priorityScore: 60, completionCriteria: "予約完了メールを受け取る", nextStep: null, updatedAt: Date.now() },
+      { id: 8, title: "趣味のプログラミングプロジェクトを進める", category: "その他", status: "active", dueType: "week", estimateMin: 45, priorityScore: 50, completionCriteria: "新機能を1つ実装する", nextStep: "開発環境を立ち上げる", updatedAt: Date.now() },
     ];
 
     const defaultMemo = {
       sorted: "整理済みメモ1\n整理済みメモ2",
-      unsorted: "新しいアイデア: ○○について調べる\n買い物: USB-Cハブ"
+      unsorted: "USB-Cハブを買う\nA社向けの提案書を準備する\n来週のチームビルディングイベントの企画を考える\nChatGPTのプロンプトテクニックについて調べる"
     };
 
     const defaultTags = [
@@ -1063,15 +1111,15 @@
     ];
 
     const defaultKnowledge = [
-      { id: 1, title: "朝イチで重いタスクをやると集中できる", url: "", tags: [1, 5], updatedAt: Date.now() },
-      { id: 2, title: "週次レビューは金曜15時が最適", url: "", tags: [7], updatedAt: Date.now() },
-      { id: 3, title: "", url: "https://twitter.com/example/status/123", tags: [4], updatedAt: Date.now() },
+      { id: 1, title: "朝イチで重いタスクをやると集中できる", url: "", tags: [1, 5], stage: "proved", updatedAt: Date.now() },
+      { id: 2, title: "週次レビューは金曜15時が最適", url: "", tags: [7], stage: "trial", updatedAt: Date.now() },
+      { id: 3, title: "", url: "https://twitter.com/example/status/123", tags: [4], stage: "trial", updatedAt: Date.now() },
     ];
 
     const defaultTodaySchedule = [
-      { time: "10:00", title: "週次ミーティング" },
-      { time: "14:00", title: "1on1" },
-      { time: "16:00", title: "クライアントMTG" },
+      { time: "10:00", title: "週次ミーティング（開発チーム全体）" },
+      { time: "14:00", title: "1on1（マネージャーとの定期面談）" },
+      { time: "16:00", title: "クライアントA社との進捗確認MTG" },
     ];
 
     const defaultUserProfile = {
@@ -1082,33 +1130,40 @@
     const defaultAppState = {
       focusTaskId: null,
       focusTimerRunning: false,
-      currentParentId: null,
       knowledgeTagFilter: null,
+      knowledgeStageFilter: "proved",  // デフォルトは実証済み
       memoTab: "unsorted",
-      todayFocusIds: [5, 1, 3],
+      todayFocusIds: [4, 1, 3],
       todayFocusNeedsUpdate: false,
       categoryFilter: null,
       settingsTab: "memo"
     };
+
+    // プレビュー状態（複数件）
+    let previewItems = [];
 
     let data = {};
     let undoData = null;
     let timerInterval = null;
     let remainingSeconds = 0;
     let selectedWaitingTaskId = null;
+    let isNewKnowledge = false;
 
     // ==================== 永続化 ====================
     function loadData() {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         data = JSON.parse(saved);
-        // v4新規フィールドがなければ追加
         if (!data.userProfile) data.userProfile = defaultUserProfile;
         if (data.appState.categoryFilter === undefined) data.appState.categoryFilter = null;
         if (data.appState.settingsTab === undefined) data.appState.settingsTab = "memo";
+        if (data.appState.knowledgeStageFilter === undefined) data.appState.knowledgeStageFilter = "proved";
+        // stageがない古いデータ用
+        data.knowledge.forEach(k => {
+          if (!k.stage) k.stage = "trial";
+        });
       } else {
         data = {
-          parentTasks: JSON.parse(JSON.stringify(defaultParentTasks)),
           tasks: JSON.parse(JSON.stringify(defaultTasks)),
           memo: JSON.parse(JSON.stringify(defaultMemo)),
           tags: JSON.parse(JSON.stringify(defaultTags)),
@@ -1131,14 +1186,12 @@
         loadData();
         renderAll();
         showToast('リセットしました');
-        closeSettings();
-        document.getElementById('menu').classList.remove('active');
       }
     }
 
-    // ==================== 画面遷移 ====================
+    // ==================== 画面遷移（5画面ループ） ====================
     let currentScreen = 0;
-    const totalScreens = 4;
+    const totalScreens = 5;
     const sliderInner = document.getElementById('slider-inner');
 
     function goToScreen(index) {
@@ -1147,6 +1200,9 @@
       document.querySelectorAll('.tab-item').forEach((tab, i) => {
         tab.classList.toggle('active', i === index);
       });
+      if (index === 4) {
+        renderSettingsContent();
+      }
     }
 
     document.querySelectorAll('.tab-item').forEach(tab => {
@@ -1206,10 +1262,10 @@
       if (!isDragging) return;
       isDragging = false;
       sliderInner.style.transition = 'transform 0.3s ease';
-      if (currentX < -50 && currentScreen < totalScreens - 1) {
-        currentScreen++;
-      } else if (currentX > 50 && currentScreen > 0) {
-        currentScreen--;
+      if (currentX < -50) {
+        currentScreen = (currentScreen + 1) % totalScreens;
+      } else if (currentX > 50) {
+        currentScreen = (currentScreen - 1 + totalScreens) % totalScreens;
       }
       currentX = 0;
       goToScreen(currentScreen);
@@ -1230,40 +1286,54 @@
     }
 
     function refreshTodayFocus() {
+      // 更新不要時は灰色で無効化、押すとアラート
       if (!data.appState.todayFocusNeedsUpdate) {
-        showToast('更新の必要はありません');
+        showToast('すでに最新の状態です');
         return;
       }
 
       const top3 = getTop3Tasks();
+      // AIで次の一手を生成（モック）
+      top3.forEach(task => {
+        if (!task.nextStep) {
+          task.nextStep = generateMockNextStep(task.title);
+        }
+      });
       data.appState.todayFocusIds = top3.map(t => t.id);
       data.appState.todayFocusNeedsUpdate = false;
       saveData();
       renderMainTasks();
-      showToast('3つを更新しました');
+      showToast('AIで3つを再提案しました');
     }
 
-    function getParentTitle(parentId) {
-      const parent = data.parentTasks.find(p => p.id === parentId);
-      return parent ? parent.title : '';
+    function generateMockNextStep(title) {
+      const steps = [
+        "まずファイルを開く",
+        "資料を確認する",
+        "関係者にメールする",
+        "下書きを作成する",
+        "タスクを分解する"
+      ];
+      return steps[Math.floor(Math.random() * steps.length)];
     }
 
     function renderMainTasks() {
       const container = document.getElementById('main-tasks');
-      let tasks = getTodayFocusTasks();
+      const tasks = getTodayFocusTasks();
 
-      // フォーカスタスクが3つ未満なら補完
-      if (tasks.length < 3) {
-        const additionalTasks = getTop3Tasks().filter(t => !tasks.find(ft => ft.id === t.id));
-        tasks = [...tasks, ...additionalTasks].slice(0, 3);
-      }
+      // 3件未満でも自動補充しない（仕様: 再提案ボタンを押すまで変化しない）
+      const emptySlots = 3 - tasks.length;
 
       container.innerHTML = tasks.map(task => `
         <div class="task-card">
-          <div class="task-parent">${getParentTitle(task.parentId)}</div>
-          <div class="task-title-row">
-            <div class="task-title">${task.title}</div>
-            <button class="btn btn-primary btn-small" onclick="openFocus(${task.id})">集中する</button>
+          <div class="task-parent-title">${task.title}</div>
+          <div class="task-next-row">
+            <div>
+              <div class="task-next-label">次の一手</div>
+              <div class="task-next-step">${task.nextStep || '（AIで生成してください）'}</div>
+            </div>
+            <button class="btn btn-primary btn-small btn-focus" onclick="openFocus(${task.id})">集中
+する</button>
           </div>
           <div class="task-meta">
             <span>${task.estimateMin}分</span>
@@ -1272,16 +1342,42 @@
         </div>
       `).join('');
 
-      if (tasks.length === 0) {
-        container.innerHTML = '<p style="text-align:center;color:#8B7E74;padding:40px;">タスクがありません</p>';
+      // 空きスロットを表示（3件未満の場合）
+      if (emptySlots > 0 && tasks.length > 0) {
+        for (let i = 0; i < emptySlots; i++) {
+          container.innerHTML += `
+            <div class="task-card empty-slot">
+              <p style="text-align:center;color:#8B7E74;padding:20px 0;">
+                「AIで3つを再提案」で追加
+              </p>
+            </div>
+          `;
+        }
       }
 
-      // 更新ボタンの状態
-      const refreshBtn = document.getElementById('refresh-btn');
-      refreshBtn.classList.toggle('needs-update', data.appState.todayFocusNeedsUpdate);
+      if (tasks.length === 0) {
+        container.innerHTML = `
+          <div class="task-card empty-slot">
+            <p style="text-align:center;color:#8B7E74;padding:40px 0;">
+              タスクを追加して<br>「AIで3つを再提案」を押してください
+            </p>
+          </div>
+        `;
+      }
 
-      // 待ち＆スケジュールセクション
+      // リフレッシュボタンの状態更新
+      updateRefreshButton();
+
       renderBottomSections();
+    }
+
+    function updateRefreshButton() {
+      const btn = document.getElementById('refresh-btn');
+      if (data.appState.todayFocusNeedsUpdate) {
+        btn.classList.remove('disabled');
+      } else {
+        btn.classList.add('disabled');
+      }
     }
 
     function renderBottomSections() {
@@ -1290,7 +1386,6 @@
       const scheduleSection = document.getElementById('schedule-section');
       const bottomSections = document.getElementById('bottom-sections');
 
-      // 待ちが0件ならスケジュールのみ表示
       if (waitingTasks.length === 0) {
         waitingSection.innerHTML = '';
         bottomSections.classList.add('full-width');
@@ -1311,8 +1406,7 @@
           <div class="schedule-header">今日のスケジュール</div>
           ${data.todaySchedule.map(s => `
             <div class="schedule-item">
-              <span class="schedule-time">${s.time}</span>
-              <span>${s.title}</span>
+              <span class="schedule-time">${s.time}</span> ${s.title}
             </div>
           `).join('')}
         </div>
@@ -1325,15 +1419,6 @@
     }
 
     // ==================== 設定画面 ====================
-    function openSettings() {
-      renderSettingsContent();
-      document.getElementById('settings-screen').classList.add('active');
-    }
-
-    function closeSettings() {
-      document.getElementById('settings-screen').classList.remove('active');
-    }
-
     function setSettingsTab(tab) {
       data.appState.settingsTab = tab;
       saveData();
@@ -1361,11 +1446,10 @@
     }
 
     function generateSummary() {
-      // モック: 実際はAI生成
       data.userProfile.profileSummary = "あなたは効率を重視するタイプです。朝の時間を活用し、重要なタスクを先に片付けることで生産性が上がります。週次レビューを習慣化すると、タスクの見落としが減ります。";
       saveData();
       setSettingsTab('summary');
-      showToast('要約を生成しました');
+      showToast('AIで要約しました');
     }
 
     // ==================== 待ち解除ダイアログ ====================
@@ -1401,12 +1485,7 @@
     function viewWaitingDetail() {
       const taskId = selectedWaitingTaskId;
       closeWaitingDialog();
-
-      const task = data.tasks.find(t => t.id === taskId);
-      if (task) {
-        data.appState.currentParentId = task.parentId;
-        openChildDetail(taskId);
-      }
+      openTaskDetail(taskId);
     }
 
     // ==================== 集中モード ====================
@@ -1415,40 +1494,57 @@
       if (!task) return;
 
       data.appState.focusTaskId = taskId;
-      document.getElementById('focus-parent').textContent = getParentTitle(task.parentId);
-      document.getElementById('focus-title').textContent = task.title;
+      document.getElementById('focus-task-title').textContent = task.title;
+      document.getElementById('focus-next-step').textContent = task.nextStep || '（AIで生成してください）';
+
       document.getElementById('focus-estimate').textContent = `${task.estimateMin}分`;
       document.getElementById('focus-due').textContent = getDueLabel(task.dueType) || 'なし';
       document.getElementById('focus-criteria').textContent = task.completionCriteria || '（未設定）';
+
+      // アコーディオンをリセット
+      document.getElementById('focus-accordion').classList.remove('open');
+      document.querySelector('.focus-task-accordion').classList.add('closed');
+      document.getElementById('focus-accordion-arrow').textContent = '▼';
+
+      // 子タスク候補をモック生成
+      const subtasks = generateMockSubtasks(task.title);
+      document.getElementById('focus-subtasks').innerHTML = subtasks.map(st =>
+        `<div class="focus-subtask-item">${st}</div>`
+      ).join('');
 
       remainingSeconds = task.estimateMin * 60;
       updateTimerDisplay();
       startTimer();
 
-      renderSiblingTasks(task.parentId, taskId);
       document.getElementById('focus-mode').classList.add('active');
-    }
-
-    function renderSiblingTasks(parentId, currentTaskId) {
-      const siblings = data.tasks
-        .filter(t => t.parentId === parentId && t.id !== currentTaskId && t.status === 'active')
-        .sort((a, b) => b.priorityScore - a.priorityScore)
-        .slice(0, 3);
-
-      document.getElementById('focus-details').innerHTML = siblings.length > 0
-        ? siblings.map(t => `<div class="focus-sibling">${t.title} (${t.estimateMin}分)</div>`).join('')
-        : '<p style="color:#8B7E74">他のタスクはありません</p>';
     }
 
     function closeFocus() {
       document.getElementById('focus-mode').classList.remove('active');
-      document.getElementById('focus-details').classList.remove('active');
+      document.getElementById('focus-accordion').classList.remove('open');
       stopTimer();
       data.appState.focusTaskId = null;
     }
 
-    function toggleFocusDetails() {
-      document.getElementById('focus-details').classList.toggle('active');
+    function toggleFocusDetail() {
+      const accordion = document.getElementById('focus-accordion');
+      const accordionHeader = document.querySelector('.focus-task-accordion');
+      const arrow = document.getElementById('focus-accordion-arrow');
+      accordion.classList.toggle('open');
+      const isOpen = accordion.classList.contains('open');
+      arrow.textContent = isOpen ? '▲' : '▼';
+      accordionHeader.classList.toggle('closed', !isOpen);
+    }
+
+    function generateMockSubtasks(taskTitle) {
+      // モック: タスクに応じた子タスク候補を生成
+      const subtaskTemplates = [
+        ["資料を準備する", "関係者にメールする", "ドキュメントを更新する"],
+        ["調査を開始する", "データを集める", "レポートをまとめる"],
+        ["環境を確認する", "作業を実行する", "結果を報告する"]
+      ];
+      const index = Math.abs(taskTitle.length) % subtaskTemplates.length;
+      return subtaskTemplates[index];
     }
 
     function startTimer() {
@@ -1537,14 +1633,15 @@
       document.getElementById('sorted-count').textContent = sortedLines;
     }
 
-    let previewDueType = 'someday';
-    let previewType = 'task'; // 'task' or 'knowledge'
-    let previewParentId = null; // null = 親タスクとして登録
-
     function openPreview() {
-      previewDueType = 'someday';
-      previewType = 'task';
-      previewParentId = data.parentTasks.length > 0 ? data.parentTasks[0].id : null;
+      const lines = data.memo.unsorted.split('\n').filter(l => l.trim());
+      previewItems = lines.map((line, i) => ({
+        id: i,
+        title: line,
+        type: i % 3 === 2 ? 'knowledge' : 'task',
+        dueType: ['today', 'tomorrow', 'week', 'someday'][i % 4]
+      }));
+
       renderPreviewContent();
       document.getElementById('preview-sheet').classList.add('active');
       document.getElementById('overlay').classList.add('active');
@@ -1552,178 +1649,123 @@
 
     function renderPreviewContent() {
       const content = document.getElementById('preview-content');
-      content.innerHTML = `
-        <div class="preview-item">
-          <div class="preview-title" style="font-size:16px;font-weight:500;margin-bottom:12px;">USB-Cハブを買う</div>
 
-          <div class="form-field">
-            <label class="form-label">種別</label>
-            <div class="type-select">
-              <button class="type-option ${previewType === 'task' ? 'active' : ''}" onclick="setPreviewType('task')">タスク</button>
-              <button class="type-option ${previewType === 'knowledge' ? 'active' : ''}" onclick="setPreviewType('knowledge')">ナレッジ</button>
+      if (previewItems.length === 0) {
+        content.innerHTML = '<p style="text-align:center;color:#8B7E74;padding:20px;">整理する項目がありません</p>';
+        return;
+      }
+
+      content.innerHTML = previewItems.map((item, idx) => `
+        <div class="preview-item" data-idx="${idx}">
+          <div class="preview-row">
+            <div class="preview-title">${item.title}</div>
+            <div class="preview-buttons">
+              <button class="preview-btn preview-btn-delete" onclick="deletePreviewItem(${idx})">削除</button>
+              <button class="preview-btn preview-btn-add" onclick="addPreviewItem(${idx})">追加</button>
             </div>
           </div>
-
-          <div id="preview-task-options" style="${previewType === 'task' ? '' : 'display:none'}">
-            <div class="form-field">
-              <label class="form-label">親タスク</label>
-              <select class="form-select" id="preview-parent-select" onchange="onPreviewParentChange()">
-                <option value="">（親タスクとして登録）</option>
-                ${data.parentTasks.map(p => `<option value="${p.id}" ${previewParentId === p.id ? 'selected' : ''}>${p.title}</option>`).join('')}
-              </select>
-            </div>
-            <div id="preview-parent-note" style="${previewParentId === null ? '' : 'display:none'}">
-              <p class="preview-note">※ 親タスク未選択の場合、新しい親タスクとして登録されます</p>
-              <div class="form-field">
-                <label class="form-label">カテゴリ</label>
-                <select class="form-select" id="preview-category-select">
-                  ${categories.map((c, i) => `<option value="${c}" ${i === 0 ? 'selected' : ''}>${c}</option>`).join('')}
-                </select>
-              </div>
-            </div>
-            <div class="form-field">
-              <label class="form-label">期限</label>
-              <div class="due-select" id="due-select">
-                <button class="due-option ${previewDueType === 'today' ? 'active' : ''}" onclick="setPreviewDue('today')">今日</button>
-                <button class="due-option ${previewDueType === 'tomorrow' ? 'active' : ''}" onclick="setPreviewDue('tomorrow')">明日</button>
-                <button class="due-option ${previewDueType === 'week' ? 'active' : ''}" onclick="setPreviewDue('week')">今週</button>
-                <button class="due-option ${previewDueType === 'someday' ? 'active' : ''}" onclick="setPreviewDue('someday')">いつか</button>
-              </div>
-            </div>
+          <div class="type-chips">
+            <button class="type-chip ${item.type === 'task' ? 'active' : ''}" onclick="setPreviewType(${idx}, 'task')">タスク</button>
+            <button class="type-chip ${item.type === 'knowledge' ? 'active' : ''}" onclick="setPreviewType(${idx}, 'knowledge')">ナレッジ</button>
           </div>
-
-          <div id="preview-knowledge-options" style="${previewType === 'knowledge' ? '' : 'display:none'}">
-            <div class="form-field">
-              <label class="form-label">タグ</label>
-              <div class="chips" id="preview-tag-chips">
-                ${data.tags.map(t => `<button class="chip" onclick="togglePreviewTag(this)">${t.name}</button>`).join('')}
-              </div>
-            </div>
+          ${item.type === 'task' ? `
+          <div class="due-chips">
+            <button class="due-chip ${item.dueType === 'today' ? 'active' : ''}" onclick="setPreviewDue(${idx}, 'today')">今日</button>
+            <button class="due-chip ${item.dueType === 'tomorrow' ? 'active' : ''}" onclick="setPreviewDue(${idx}, 'tomorrow')">明日</button>
+            <button class="due-chip ${item.dueType === 'week' ? 'active' : ''}" onclick="setPreviewDue(${idx}, 'week')">今週</button>
+            <button class="due-chip ${item.dueType === 'someday' ? 'active' : ''}" onclick="setPreviewDue(${idx}, 'someday')">いつか</button>
           </div>
-
-          <div class="preview-actions" style="margin-top:16px;">
-            <button class="btn btn-secondary btn-small" onclick="deletePreviewItem()">削除</button>
-            <button class="btn btn-primary btn-small" onclick="addFromPreview('USB-Cハブを買う')">追加</button>
-          </div>
+          ` : ''}
         </div>
-      `;
+      `).join('');
     }
 
-    function setPreviewType(type) {
-      previewType = type;
+    function setPreviewType(idx, type) {
+      previewItems[idx].type = type;
       renderPreviewContent();
     }
 
-    function setPreviewDue(dueType) {
-      previewDueType = dueType;
-      document.querySelectorAll('#due-select .due-option').forEach(btn => {
-        btn.classList.toggle('active', btn.textContent === getDueLabelForButton(dueType));
-      });
+    function setPreviewDue(idx, dueType) {
+      previewItems[idx].dueType = dueType;
+      renderPreviewContent();
     }
 
-    function onPreviewParentChange() {
-      const select = document.getElementById('preview-parent-select');
-      previewParentId = select.value ? parseInt(select.value) : null;
-      const noteDiv = document.getElementById('preview-parent-note');
-      noteDiv.style.display = previewParentId === null ? '' : 'none';
+    function deletePreviewItem(idx) {
+      const item = previewItems[idx];
+
+      // 取り消し用にデータを保存
+      undoData = {
+        type: 'deletePreview',
+        item: { ...item },
+        originalMemoLine: item.title
+      };
+
+      previewItems.splice(idx, 1);
+
+      const lines = data.memo.unsorted.split('\n').filter(l => l.trim() !== item.title);
+      data.memo.unsorted = lines.join('\n');
+      saveData();
+      renderMemo();
+
+      if (previewItems.length === 0) {
+        closePreview();
+      } else {
+        renderPreviewContent();
+      }
+      showToastWithUndo('削除しました');
     }
 
-    function togglePreviewTag(btn) {
-      btn.classList.toggle('active');
-    }
+    function addPreviewItem(idx) {
+      const item = previewItems[idx];
+      undoData = { type: item.type === 'task' ? 'addTask' : 'addKnowledge', title: item.title };
 
-    function getDueLabelForButton(type) {
-      const labels = { today: '今日', tomorrow: '明日', week: '今週', someday: 'いつか' };
-      return labels[type] || 'いつか';
+      if (item.type === 'task') {
+        const newTask = {
+          id: Date.now(),
+          title: item.title,
+          category: "仕事",
+          status: "active",
+          dueType: item.dueType,
+          estimateMin: 30,
+          priorityScore: 50,
+          completionCriteria: null,
+          nextStep: null,
+          updatedAt: Date.now()
+        };
+        data.tasks.push(newTask);
+      } else {
+        const newK = {
+          id: Date.now(),
+          title: item.title,
+          url: '',
+          tags: [],
+          stage: 'trial',
+          updatedAt: Date.now()
+        };
+        data.knowledge.push(newK);
+      }
+
+      data.appState.todayFocusNeedsUpdate = true;
+
+      const lines = data.memo.unsorted.split('\n').filter(l => l.trim() !== item.title);
+      data.memo.unsorted = lines.join('\n');
+      data.memo.sorted += '\n' + item.title;
+
+      previewItems.splice(idx, 1);
+      saveData();
+      renderAll();
+
+      if (previewItems.length === 0) {
+        closePreview();
+      } else {
+        renderPreviewContent();
+      }
+      showToastWithUndo(item.type === 'task' ? 'タスクを追加しました' : 'ナレッジを追加しました');
     }
 
     function closePreview() {
       document.getElementById('preview-sheet').classList.remove('active');
       document.getElementById('overlay').classList.remove('active');
-    }
-
-    function deletePreviewItem() {
-      closePreview();
-      showToast('削除しました');
-    }
-
-    function addFromPreview(title) {
-      if (previewType === 'task') {
-        addTaskFromPreview(title);
-      } else {
-        addKnowledgeFromPreview(title);
-      }
-    }
-
-    function addTaskFromPreview(title) {
-      undoData = { type: 'addTask', title };
-
-      if (previewParentId === null) {
-        // 親タスクとして登録
-        const categorySelect = document.getElementById('preview-category-select');
-        const category = categorySelect.value;
-
-        const newParent = {
-          id: Date.now(),
-          title,
-          category,
-          updatedAt: Date.now()
-        };
-        data.parentTasks.push(newParent);
-      } else {
-        // 子タスクとして登録
-        const newTask = {
-          id: Date.now(),
-          title,
-          parentId: previewParentId,
-          status: 'active',
-          dueType: previewDueType,
-          estimateMin: 15,
-          priorityScore: 50,
-          completionCriteria: '',
-          updatedAt: Date.now()
-        };
-        data.tasks.push(newTask);
-      }
-
-      data.appState.todayFocusNeedsUpdate = true;
-
-      // メモから削除して整理済みへ
-      const lines = data.memo.unsorted.split('\n').filter(l => !l.includes('USB-Cハブ'));
-      data.memo.unsorted = lines.join('\n');
-      data.memo.sorted += '\n' + title;
-
-      saveData();
-      renderAll();
-      closePreview();
-      showToastWithUndo(previewParentId === null ? '親タスクを追加しました' : 'タスクを追加しました');
-    }
-
-    function addKnowledgeFromPreview(title) {
-      undoData = { type: 'addKnowledge', title };
-
-      const selectedTags = [];
-      document.querySelectorAll('#preview-tag-chips .chip.active').forEach(chip => {
-        const tag = data.tags.find(t => t.name === chip.textContent);
-        if (tag) selectedTags.push(tag.id);
-      });
-
-      const newK = {
-        id: Date.now(),
-        title,
-        url: '',
-        tags: selectedTags,
-        updatedAt: Date.now()
-      };
-      data.knowledge.push(newK);
-
-      data.memo.unsorted = data.memo.unsorted.split('\n').filter(l => !l.includes('USB-Cハブ')).join('\n');
-      data.memo.sorted += '\n' + title;
-
-      saveData();
-      renderAll();
-      closePreview();
-      showToastWithUndo('ナレッジを追加しました');
     }
 
     // ==================== タスク画面 ====================
@@ -1742,153 +1784,109 @@
     function setCategoryFilter(category) {
       data.appState.categoryFilter = category;
       saveData();
-      renderParentTaskList();
+      renderTaskList();
       renderCategoryChips();
     }
 
-    function renderParentTaskList() {
-      const container = document.getElementById('parent-task-list');
+    function renderTaskList() {
+      const container = document.getElementById('task-list');
 
-      let filtered = data.parentTasks;
+      let filtered = data.tasks;
       if (data.appState.categoryFilter !== null) {
-        filtered = data.parentTasks.filter(p => p.category === data.appState.categoryFilter);
+        filtered = data.tasks.filter(t => t.category === data.appState.categoryFilter);
       }
 
-      container.innerHTML = filtered.map(parent => {
-        const children = data.tasks.filter(t => t.parentId === parent.id);
-        const done = children.filter(t => t.status === 'done').length;
-        const total = children.length;
-        const nextTask = children.filter(t => t.status === 'active').sort((a, b) => b.priorityScore - a.priorityScore)[0];
+      filtered = filtered.sort((a, b) => b.priorityScore - a.priorityScore);
 
-        return `
-          <div class="parent-task-item" onclick="openChildList(${parent.id})">
-            <div class="parent-category">${parent.category}</div>
-            <div class="parent-title">${parent.title}</div>
-            <div class="parent-progress">${done}/${total} 完了</div>
-            ${nextTask ? `<div class="parent-next"><span>次の一手:</span> ${nextTask.title}</div>` : ''}
+      container.innerHTML = filtered.map(task => `
+        <div class="task-list-item ${task.status === 'done' ? 'done' : ''} ${task.status === 'waiting' ? 'waiting' : ''}"
+             onclick="openTaskDetail(${task.id})"
+             data-task-id="${task.id}">
+          <div class="task-list-category">${task.category}</div>
+          <div class="task-list-title">${task.title}</div>
+          <div class="task-list-meta">
+            ${task.estimateMin}分 ・ ${getDueLabel(task.dueType)}
+            ${task.status === 'waiting' ? '<span class="task-status">（待ち）</span>' : ''}
+            ${task.status === 'done' ? '<span class="task-status">（完了）</span>' : ''}
           </div>
-        `;
-      }).join('');
+          ${task.nextStep ? `<div class="task-list-next"><span>次の一手:</span> ${task.nextStep}</div>` : ''}
+        </div>
+      `).join('');
 
       if (filtered.length === 0) {
         container.innerHTML = '<p style="text-align:center;color:#8B7E74;padding:40px;">タスクがありません</p>';
       }
+
+      setupTaskSwipe();
     }
 
-    function openChildList(parentId) {
-      data.appState.currentParentId = parentId;
-      const parent = data.parentTasks.find(p => p.id === parentId);
-      document.getElementById('child-list-title').textContent = parent.title;
-      renderChildTaskList();
-      document.getElementById('child-list-screen').classList.add('active');
-    }
+    let taskSwipeStartX = 0;
+    let taskSwipeElement = null;
 
-    function closeChildList() {
-      document.getElementById('child-list-screen').classList.remove('active');
-      data.appState.currentParentId = null;
-    }
-
-    function renderChildTaskList() {
-      const parentId = data.appState.currentParentId;
-      const children = data.tasks
-        .filter(t => t.parentId === parentId)
-        .sort((a, b) => b.priorityScore - a.priorityScore);
-
-      const container = document.getElementById('child-task-list');
-      container.innerHTML = children.map(task => `
-        <div class="child-task-item ${task.status === 'done' ? 'done' : ''} ${task.status === 'waiting' ? 'waiting' : ''}"
-             onclick="openChildDetail(${task.id})"
-             data-task-id="${task.id}">
-          <div class="child-task-content">
-            <div>
-              <div class="child-title">${task.title}</div>
-              <div class="child-meta">
-                ${task.estimateMin}分 ・ ${getDueLabel(task.dueType)}
-                ${task.status === 'waiting' ? '<span class="child-status">（待ち）</span>' : ''}
-              </div>
-            </div>
-            <span style="color:#B5A99A">→</span>
-          </div>
-        </div>
-      `).join('');
-
-      // スワイプ操作の設定
-      setupChildSwipe();
-    }
-
-    let childSwipeStartX = 0;
-    let childSwipeElement = null;
-
-    function setupChildSwipe() {
-      document.querySelectorAll('.child-task-item').forEach(item => {
+    function setupTaskSwipe() {
+      document.querySelectorAll('.task-list-item').forEach(item => {
         item.addEventListener('touchstart', (e) => {
-          childSwipeStartX = e.touches[0].clientX;
-          childSwipeElement = item;
+          taskSwipeStartX = e.touches[0].clientX;
+          taskSwipeElement = item;
         });
 
         item.addEventListener('touchend', (e) => {
-          if (!childSwipeElement) return;
-          const diff = e.changedTouches[0].clientX - childSwipeStartX;
-          const taskId = parseInt(childSwipeElement.dataset.taskId);
+          if (!taskSwipeElement) return;
+          const diff = e.changedTouches[0].clientX - taskSwipeStartX;
+          const taskId = parseInt(taskSwipeElement.dataset.taskId);
 
           if (diff < -80) {
-            // 左スワイプ: 完了
-            completeChildTask(taskId);
+            completeTaskFromList(taskId);
           } else if (diff > 80) {
-            // 右スワイプ: 削除
-            deleteChildTask(taskId);
+            deleteTaskFromList(taskId);
           }
-          childSwipeElement = null;
+          taskSwipeElement = null;
         });
       });
     }
 
-    function completeChildTask(taskId) {
+    function completeTaskFromList(taskId) {
       const task = data.tasks.find(t => t.id === taskId);
       if (task) {
         task.status = 'done';
         task.updatedAt = Date.now();
         data.appState.todayFocusNeedsUpdate = true;
         saveData();
-        renderChildTaskList();
         renderAll();
         showToast('完了しました');
       }
     }
 
-    function deleteChildTask(taskId) {
+    function deleteTaskFromList(taskId) {
       undoData = { type: 'deleteTask', task: data.tasks.find(t => t.id === taskId) };
       data.tasks = data.tasks.filter(t => t.id !== taskId);
       data.appState.todayFocusNeedsUpdate = true;
       saveData();
-      renderChildTaskList();
       renderAll();
       showToastWithUndo('削除しました');
     }
 
-    // ==================== 子タスク詳細 ====================
+    // ==================== タスク詳細 ====================
     let editingTaskId = null;
 
-    function openChildDetail(taskId) {
+    function openTaskDetail(taskId) {
       const task = data.tasks.find(t => t.id === taskId);
       if (!task) return;
 
       editingTaskId = taskId;
       document.getElementById('detail-title').value = task.title;
+      document.getElementById('detail-category').value = task.category;
       document.getElementById('detail-estimate').value = task.estimateMin;
       document.getElementById('detail-dueType').value = task.dueType;
       document.getElementById('detail-status').value = task.status;
+      document.getElementById('detail-nextStep').textContent = task.nextStep || '-';
+      document.getElementById('detail-criteria').textContent = task.completionCriteria || '-';
 
-      const parentSelect = document.getElementById('detail-parentId');
-      parentSelect.innerHTML = data.parentTasks.map(p =>
-        `<option value="${p.id}" ${p.id === task.parentId ? 'selected' : ''}>${p.title}</option>`
-      ).join('');
-
-      document.getElementById('child-detail-screen').classList.add('active');
+      document.getElementById('task-detail-screen').classList.add('active');
     }
 
-    function closeChildDetail() {
-      document.getElementById('child-detail-screen').classList.remove('active');
+    function closeTaskDetail() {
+      document.getElementById('task-detail-screen').classList.remove('active');
       editingTaskId = null;
     }
 
@@ -1898,21 +1896,19 @@
 
       const oldStatus = task.status;
       task.title = document.getElementById('detail-title').value;
+      task.category = document.getElementById('detail-category').value;
       task.estimateMin = parseInt(document.getElementById('detail-estimate').value) || 15;
       task.dueType = document.getElementById('detail-dueType').value;
       task.status = document.getElementById('detail-status').value;
-      task.parentId = parseInt(document.getElementById('detail-parentId').value);
       task.updatedAt = Date.now();
 
-      // ステータスが変わったら更新フラグを立てる
       if (oldStatus !== task.status) {
         data.appState.todayFocusNeedsUpdate = true;
       }
 
       saveData();
-      renderChildTaskList();
       renderAll();
-      closeChildDetail();
+      closeTaskDetail();
       showToast('保存しました');
     }
 
@@ -1921,30 +1917,62 @@
         data.tasks = data.tasks.filter(t => t.id !== editingTaskId);
         data.appState.todayFocusNeedsUpdate = true;
         saveData();
-        renderChildTaskList();
         renderAll();
-        closeChildDetail();
+        closeTaskDetail();
         showToast('削除しました');
       }
     }
 
     // ==================== ナレッジ ====================
+    function renderStageFilterChips() {
+      const container = document.getElementById('stage-filter-chips');
+      const currentFilter = data.appState.knowledgeStageFilter;
+      container.innerHTML = `
+        <button class="stage-filter-chip ${currentFilter === 'all' ? 'active' : ''}"
+                onclick="setStageFilter('all')">すべて</button>
+        <button class="stage-filter-chip ${currentFilter === 'trial' ? 'active' : ''}"
+                onclick="setStageFilter('trial')">お試し</button>
+        <button class="stage-filter-chip proved ${currentFilter === 'proved' ? 'active' : ''}"
+                onclick="setStageFilter('proved')">実証済み</button>
+      `;
+    }
+
+    function setStageFilter(stage) {
+      data.appState.knowledgeStageFilter = stage;
+      saveData();
+      renderKnowledge();
+    }
+
     function renderKnowledge() {
+      renderStageFilterChips();
       renderTagChips();
 
-      const filter = data.appState.knowledgeTagFilter;
+      const tagFilter = data.appState.knowledgeTagFilter;
+      const stageFilter = data.appState.knowledgeStageFilter;
       let filtered = data.knowledge;
-      if (filter !== null) {
-        filtered = data.knowledge.filter(k => k.tags.includes(filter));
+
+      // ステージフィルター（デフォルト: proved）
+      if (stageFilter !== 'all') {
+        filtered = filtered.filter(k => k.stage === stageFilter);
+      }
+
+      // タグフィルター
+      if (tagFilter !== null) {
+        filtered = filtered.filter(k => k.tags.includes(tagFilter));
       }
 
       document.getElementById('knowledge-list').innerHTML = filtered.map(k => {
         const displayTitle = k.title || getOGPTitle(k.url);
         const tagNames = k.tags.map(tid => data.tags.find(t => t.id === tid)?.name || '').filter(Boolean);
+        const stageLabel = k.stage === 'proved' ? '実証済み' : 'お試し';
+        const stageClass = k.stage === 'proved' ? 'proved' : 'trial';
 
         return `
           <div class="knowledge-card" onclick="openKnowledgeSheet(${k.id})">
-            <div class="knowledge-title">${displayTitle}</div>
+            <div class="knowledge-header">
+              <div class="knowledge-title">${displayTitle}</div>
+              <span class="knowledge-stage ${stageClass}">${stageLabel}</span>
+            </div>
             ${k.url ? `<div class="knowledge-url">${truncateUrl(k.url)}</div>` : ''}
             <div class="knowledge-tags">
               ${tagNames.map(t => `<span class="tag">${t}</span>`).join('')}
@@ -1952,10 +1980,13 @@
           </div>
         `;
       }).join('');
+
+      if (filtered.length === 0) {
+        document.getElementById('knowledge-list').innerHTML = '<p style="text-align:center;color:#8B7E74;padding:40px;">ナレッジがありません</p>';
+      }
     }
 
     function getOGPTitle(url) {
-      // モック: 実際はOGP取得
       if (url.includes('twitter')) return '(Twitter投稿)';
       if (url.includes('youtube')) return '(YouTube動画)';
       return '(URLのみ)';
@@ -1985,17 +2016,48 @@
 
     let editingKnowledgeId = null;
     let selectedTags = [];
+    let selectedStage = 'trial';
+
+    function openNewKnowledge() {
+      isNewKnowledge = true;
+      editingKnowledgeId = null;
+      selectedTags = [];
+      selectedStage = 'trial';
+
+      document.getElementById('knowledge-sheet-title').textContent = '新規ナレッジ';
+      document.getElementById('knowledge-title-input').value = '';
+      document.getElementById('knowledge-url-input').value = '';
+      renderKnowledgeTagSelect();
+      renderKnowledgeStageSelect();
+
+      // 新規の場合は削除ボタンを隠す
+      document.getElementById('knowledge-actions').innerHTML = `
+        <button class="btn btn-primary" style="flex:1" onclick="saveKnowledge()">追加</button>
+      `;
+
+      document.getElementById('knowledge-sheet').classList.add('active');
+      document.getElementById('overlay').classList.add('active');
+    }
 
     function openKnowledgeSheet(id) {
       const k = data.knowledge.find(k => k.id === id);
       if (!k) return;
 
+      isNewKnowledge = false;
       editingKnowledgeId = id;
       selectedTags = [...k.tags];
+      selectedStage = k.stage || 'trial';
 
+      document.getElementById('knowledge-sheet-title').textContent = 'ナレッジ編集';
       document.getElementById('knowledge-title-input').value = k.title;
       document.getElementById('knowledge-url-input').value = k.url;
       renderKnowledgeTagSelect();
+      renderKnowledgeStageSelect();
+
+      document.getElementById('knowledge-actions').innerHTML = `
+        <button class="btn btn-secondary" onclick="deleteKnowledge()">削除</button>
+        <button class="btn btn-primary" onclick="saveKnowledge()">保存</button>
+      `;
 
       document.getElementById('knowledge-sheet').classList.add('active');
       document.getElementById('overlay').classList.add('active');
@@ -2017,25 +2079,52 @@
       renderKnowledgeTagSelect();
     }
 
+    function renderKnowledgeStageSelect() {
+      document.getElementById('knowledge-stage-select').innerHTML = `
+        <button class="stage-chip ${selectedStage === 'trial' ? 'active' : ''}" onclick="setKnowledgeStage('trial')">お試し</button>
+        <button class="stage-chip proved ${selectedStage === 'proved' ? 'active' : ''}" onclick="setKnowledgeStage('proved')">実証済み</button>
+      `;
+    }
+
+    function setKnowledgeStage(stage) {
+      selectedStage = stage;
+      renderKnowledgeStageSelect();
+    }
+
     function closeKnowledgeSheet() {
       document.getElementById('knowledge-sheet').classList.remove('active');
       document.getElementById('overlay').classList.remove('active');
       editingKnowledgeId = null;
+      isNewKnowledge = false;
     }
 
     function saveKnowledge() {
-      const k = data.knowledge.find(k => k.id === editingKnowledgeId);
-      if (!k) return;
+      if (isNewKnowledge) {
+        const newK = {
+          id: Date.now(),
+          title: document.getElementById('knowledge-title-input').value,
+          url: document.getElementById('knowledge-url-input').value,
+          tags: [...selectedTags],
+          stage: selectedStage,
+          updatedAt: Date.now()
+        };
+        data.knowledge.push(newK);
+        showToast('「お試し」タブに追加されました');
+      } else {
+        const k = data.knowledge.find(k => k.id === editingKnowledgeId);
+        if (!k) return;
 
-      k.title = document.getElementById('knowledge-title-input').value;
-      k.url = document.getElementById('knowledge-url-input').value;
-      k.tags = [...selectedTags];
-      k.updatedAt = Date.now();
+        k.title = document.getElementById('knowledge-title-input').value;
+        k.url = document.getElementById('knowledge-url-input').value;
+        k.tags = [...selectedTags];
+        k.stage = selectedStage;
+        k.updatedAt = Date.now();
+        showToast('保存しました');
+      }
 
       saveData();
       renderKnowledge();
       closeKnowledgeSheet();
-      showToast('保存しました');
     }
 
     function deleteKnowledge() {
@@ -2093,16 +2182,11 @@
     }
 
     // ==================== ユーティリティ ====================
-    function toggleMenu() {
-      document.getElementById('menu').classList.toggle('active');
-    }
-
     function closeAllSheets() {
       closePreview();
       closeKnowledgeSheet();
       closeTagManage();
       closeWaitingDialog();
-      document.getElementById('menu').classList.remove('active');
     }
 
     function showToast(message) {
@@ -2129,11 +2213,20 @@
 
       if (undoData.type === 'addTask') {
         data.tasks = data.tasks.filter(t => t.title !== undoData.title);
-        data.parentTasks = data.parentTasks.filter(p => p.title !== undoData.title);
       } else if (undoData.type === 'addKnowledge') {
         data.knowledge = data.knowledge.filter(k => k.title !== undoData.title);
       } else if (undoData.type === 'deleteTask' && undoData.task) {
         data.tasks.push(undoData.task);
+      } else if (undoData.type === 'deletePreview') {
+        // 削除したプレビューアイテムを復元
+        previewItems.push(undoData.item);
+        data.memo.unsorted += '\n' + undoData.originalMemoLine;
+        // プレビューが閉じていたら再度開く
+        if (!document.getElementById('preview-sheet').classList.contains('active')) {
+          document.getElementById('preview-sheet').classList.add('active');
+          document.getElementById('overlay').classList.add('active');
+        }
+        renderPreviewContent();
       }
 
       saveData();
@@ -2147,7 +2240,7 @@
       renderMainTasks();
       renderMemo();
       renderCategoryChips();
-      renderParentTaskList();
+      renderTaskList();
       renderKnowledge();
     }
 

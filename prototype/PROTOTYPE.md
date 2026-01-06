@@ -9,8 +9,8 @@
 ## 0. スコープ
 
 ### 実装する（状態遷移）
-- 4画面 + 集中モード + 設定画面のUI（1ファイル完結）
-- 画面遷移（タブタップ / 横スワイプ）
+- **5画面** + 集中モードのUI（1ファイル完結）
+- 画面遷移（タブタップ / 横スワイプ）：メイン⇔メモ⇔タスク⇔ナレッジ⇔設定⇔メイン
 - **メイン**: 今やる3つ表示、各カードに「集中する」ボタン → 集中モード
 - **集中モード**: カウントダウンタイマー（一時停止可）、親タスクの上位3件表示
 - **メモ**: 整理済み/未整理タブ、プレビュー→追加/削除、5秒取り消し
@@ -99,11 +99,19 @@
 
 ## 4. データモデル
 
-### ParentTask（親タスク）
+### Task（タスク）
 ```js
-{ id, title, category, updatedAt }
+{ id, title, category, status, dueType, estimateMin, priorityScore, completionCriteria, nextStep, updatedAt }
 // category: "仕事" | "プライベート" | "その他"
+// status: "active" | "waiting" | "someday" | "done"
+// dueType: "overdue" | "today" | "tomorrow" | "week" | "someday"
+// priorityScore: 0-100（モックで固定値）
+// completionCriteria: 完了条件（「AIで3つを再提案」時にAIが生成、手動変更不可）
+// nextStep: 次の一手（AIが生成、手動では登録不可）
 ```
+
+> **注意**: 親タスクという概念は廃止。登録されるのはタスクのみ。
+> 子タスク（次の一手）はAIが生成し、手動では登録させない。
 
 ### Category（カテゴリ）
 ```js
@@ -111,21 +119,13 @@
 const categories = ["仕事", "プライベート", "その他"];
 ```
 
-### Task（子タスク）
-```js
-{ id, title, parentId, status, dueType, estimateMin, priorityScore, completionCriteria, updatedAt }
-// status: "active" | "waiting" | "someday" | "done"
-// dueType: "overdue" | "today" | "tomorrow" | "week" | "someday"
-// priorityScore: 0-100（モックで固定値）
-// completionCriteria: 完了条件（「3つを更新」時にAIが生成、手動変更不可）
-```
-
 ### Knowledge
 ```js
-{ id, title, url, tags, updatedAt }
+{ id, title, url, tags, stage, updatedAt }
 // title: 概要（空の場合あり、OGPタイトルで補完）
 // url: URL（任意）
 // tags: ["コーディング", "画像", ...]
+// stage: "trial" | "proved"（お試し / 実証済み）
 ```
 
 ### Tag
@@ -146,11 +146,13 @@ const categories = ["仕事", "プライベート", "その他"];
 {
   focusTaskId,           // 集中モード対象
   focusTimerRunning,     // カウントダウン実行中か
-  currentParentId,       // タスク画面で選択中の親
   knowledgeTagFilter,    // ナレッジのタグフィルタ
+  knowledgeStageFilter,  // ナレッジのステージフィルタ: "all" | "trial" | "proved"（デフォルト: "proved"）
   memoTab,               // "sorted" | "unsorted"
   todayFocusIds,         // 今やる3つのタスクID配列
-  todayFocusNeedsUpdate  // true: 再計算が必要（タスク完了/追加/削除後）
+  todayFocusNeedsUpdate, // true: 再計算が必要（タスク完了/追加/削除後）
+  categoryFilter,        // タスク画面のカテゴリフィルター
+  settingsTab            // "memo" | "summary"
 }
 ```
 
@@ -173,8 +175,8 @@ const categories = ["仕事", "プライベート", "その他"];
 
 ## 5. localStorage仕様
 
-- key: `mitsudake_proto_v4`
-- 保存: `{ parentTasks, tasks, memo, knowledge, tags, appState, todaySchedule, userProfile }` を1つのJSONで保存
+- key: `mitsudake_proto_v9`
+- 保存: `{ tasks, memo, knowledge, tags, appState, todaySchedule, userProfile }` を1つのJSONで保存
 - 起動時: keyあり→復元、なし→モック投入
 - リセット: メニューに「データリセット」→confirm→localStorage削除→モック再投入
 
@@ -183,27 +185,21 @@ const categories = ["仕事", "プライベート", "その他"];
 ## 6. モックデータ
 
 ```js
-const parentTasks = [
-  { id: 1, title: "新規プロジェクト提案", category: "仕事", updatedAt: Date.now() },
-  { id: 2, title: "週次ミーティング準備", category: "仕事", updatedAt: Date.now() },
-  { id: 3, title: "クライアント対応", category: "仕事", updatedAt: Date.now() },
-  { id: 4, title: "経費精算", category: "プライベート", updatedAt: Date.now() },
-  { id: 5, title: "趣味の時間", category: "その他", updatedAt: Date.now() },
-];
-
+// タスク（親タスク概念は廃止、フラットな構造）
 const tasks = [
-  { id: 1, title: "企画書の構成を決める", parentId: 1, status: "active", dueType: "today", estimateMin: 30, priorityScore: 85, completionCriteria: "構成案をNotionに3パターン書き出す", updatedAt: Date.now() },
-  { id: 2, title: "競合調査をまとめる", parentId: 1, status: "active", dueType: "week", estimateMin: 60, priorityScore: 70, completionCriteria: "競合5社の比較表を作成する", updatedAt: Date.now() },
-  { id: 3, title: "資料の印刷", parentId: 2, status: "active", dueType: "tomorrow", estimateMin: 15, priorityScore: 75, completionCriteria: "10部印刷して会議室に置く", updatedAt: Date.now() },
-  { id: 4, title: "アジェンダ作成", parentId: 2, status: "done", dueType: "today", estimateMin: 20, priorityScore: 80, completionCriteria: "Slackで共有完了", updatedAt: Date.now() },
-  { id: 5, title: "返信メールを書く", parentId: 3, status: "active", dueType: "today", estimateMin: 20, priorityScore: 90, completionCriteria: "送信ボタンを押す", updatedAt: Date.now() },
-  { id: 6, title: "領収書をまとめる", parentId: 4, status: "waiting", dueType: "week", estimateMin: 10, priorityScore: 40, completionCriteria: "経理に提出完了", updatedAt: Date.now() },
-  { id: 7, title: "週末の予定を決める", parentId: 5, status: "someday", dueType: "someday", estimateMin: 15, priorityScore: 20, completionCriteria: "カレンダーに予定を入れる", updatedAt: Date.now() },
+  { id: 1, title: "新規プロジェクトの企画書構成案を作成して関係者にレビュー依頼する", category: "仕事", status: "active", dueType: "today", estimateMin: 30, priorityScore: 85, completionCriteria: "構成案をNotionに3パターン書き出す", nextStep: "Notionを開いて構成案を書き始める", updatedAt: Date.now() },
+  { id: 2, title: "競合5社の製品比較調査をまとめてスプレッドシートに整理する", category: "仕事", status: "active", dueType: "week", estimateMin: 60, priorityScore: 70, completionCriteria: "競合5社の比較表を作成する", nextStep: "競合リストをピックアップする", updatedAt: Date.now() },
+  { id: 3, title: "週次ミーティング用の資料を10部印刷して会議室に配置する", category: "仕事", status: "active", dueType: "tomorrow", estimateMin: 15, priorityScore: 75, completionCriteria: "10部印刷して会議室に置く", nextStep: "プリンターの用紙を確認する", updatedAt: Date.now() },
+  { id: 4, title: "クライアントからの問い合わせメールに詳細な回答を返信する", category: "仕事", status: "active", dueType: "today", estimateMin: 20, priorityScore: 90, completionCriteria: "送信ボタンを押す", nextStep: "メールを開いて返信文を書く", updatedAt: Date.now() },
+  { id: 5, title: "今月分の経費精算用に領収書をまとめて経理部に提出する", category: "仕事", status: "waiting", dueType: "week", estimateMin: 10, priorityScore: 40, completionCriteria: "経理に提出完了", nextStep: null, updatedAt: Date.now() },
+  { id: 6, title: "週末の予定を家族と相談してカレンダーに登録する", category: "プライベート", status: "someday", dueType: "someday", estimateMin: 15, priorityScore: 20, completionCriteria: "カレンダーに予定を入れる", nextStep: null, updatedAt: Date.now() },
+  { id: 7, title: "忘年会の会場予約が確定したかお店に電話で確認する", category: "プライベート", status: "waiting", dueType: "tomorrow", estimateMin: 5, priorityScore: 60, completionCriteria: "予約完了メールを受け取る", nextStep: null, updatedAt: Date.now() },
+  { id: 8, title: "趣味のプログラミングプロジェクトを進める", category: "その他", status: "active", dueType: "week", estimateMin: 45, priorityScore: 50, completionCriteria: "新機能を1つ実装する", nextStep: "開発環境を立ち上げる", updatedAt: Date.now() },
 ];
 
 const memo = {
   sorted: "整理済みメモ1\n整理済みメモ2",
-  unsorted: "新しいアイデア: ○○について調べる\n買い物: USB-Cハブ"
+  unsorted: "USB-Cハブを買う\nA社向けの提案書を準備する\n来週のチームビルディングイベントの企画を考える\nChatGPTのプロンプトテクニックについて調べる"
 };
 
 const tags = [
@@ -217,25 +213,27 @@ const tags = [
 ];
 
 const knowledge = [
-  { id: 1, title: "朝イチで重いタスクをやると集中できる", url: "", tags: [1, 5], updatedAt: Date.now() },
-  { id: 2, title: "週次レビューは金曜15時が最適", url: "", tags: [7], updatedAt: Date.now() },
-  { id: 3, title: "", url: "https://twitter.com/example/status/123", tags: [4], updatedAt: Date.now() }, // OGPで補完
+  { id: 1, title: "朝イチで重いタスクをやると集中できる", url: "", tags: [1, 5], stage: "proved", updatedAt: Date.now() },
+  { id: 2, title: "週次レビューは金曜15時が最適", url: "", tags: [7], stage: "trial", updatedAt: Date.now() },
+  { id: 3, title: "", url: "https://twitter.com/example/status/123", tags: [4], stage: "trial", updatedAt: Date.now() }, // OGPで補完
 ];
 
 const appState = {
   focusTaskId: null,
   focusTimerRunning: false,
-  currentParentId: null,
   knowledgeTagFilter: null,
+  knowledgeStageFilter: "proved",  // デフォルトは実証済み
   memoTab: "unsorted",
-  todayFocusIds: [5, 1, 3],  // 返信メール, 企画書構成, 資料印刷
-  todayFocusNeedsUpdate: false
+  todayFocusIds: [4, 1, 3],  // 返信メール, 企画書構成, 資料印刷
+  todayFocusNeedsUpdate: false,
+  categoryFilter: null,
+  settingsTab: "memo"
 };
 
 const todaySchedule = [
-  { time: "10:00", title: "週次ミーティング" },
-  { time: "14:00", title: "1on1" },
-  { time: "16:00", title: "クライアントMTG" },
+  { time: "10:00", title: "週次ミーティング（開発チーム全体）" },
+  { time: "14:00", title: "1on1（マネージャーとの定期面談）" },
+  { time: "16:00", title: "クライアントA社との進捗確認MTG" },
 ];
 
 const userProfile = {
@@ -249,26 +247,42 @@ const userProfile = {
 ## 7. 画面構成
 
 ```
-[メイン] ⇄ [メモ] ⇄ [タスク] ⇄ [ナレッジ]
-   ↓（今やるボタン）
+[メイン] ⇄ [メモ] ⇄ [タスク] ⇄ [ナレッジ] ⇄ [設定]
+    ↑___________________________________________↓
+   ↓（集中するボタン）
 [集中モード（オーバーレイ）]
 
-[タスク] → [親詳細（子一覧）] → [子詳細（編集）]
+[タスク] → [タスク詳細（編集）]
 ```
 
+### ナビゲーションバー
+- 5つのタブ: メイン | メモ | タスク | ナレッジ | 👤（ログインアイコン）
+- **タブラベル**: メイン、メモ、タスク、ナレッジは大きめのフォント（改行しないサイズ）
+- **アイコン**: 👤は横幅を小さく（文字タブのスペース確保のため）
+- 横スワイプでも遷移可能（設定→メインへループ）
+
 ### 7.1 メイン（今やる3つ）
-- **ヘッダー行**: 「今やる「3つだけ」」と「3つを更新」ボタンを**横並び**
+- **ヘッダー行**: 「今やる「3つだけ」」と「AIで3つを再提案」ボタンを**横並び**
   - 左: タイトル
-  - 右: 「3つを更新」ボタン + 設定アイコン（→設定画面へ）
-- **「3つを更新」ボタン**:
+  - 右: 「AIで3つを再提案」ボタン
+- **「AIで3つを再提案」ボタン**:
   - 押すと今やる3つを再計算（優先順位 + タスク選定ロジック）
-  - 既に計算済みで変更がなければ更新されない
+  - **AIで次の一手を生成**（3つの候補のみ対象、モック）
+  - **更新不要時（todayFocusNeedsUpdate=false）は灰色で無効化**
+    - 押すとフロートでアラート表示
   - タスク完了/追加/削除後に押すと再計算される
 - 3枚カード（スクロールなし）:
-  - 親タスク名（小）
-  - **子タスク名（大きく表示）** + **「集中する」ボタン**（同じ行に配置）
+  - タスク名（小さく表示）
+  - **次の一手（大きく表示）** + **「集中する」ボタン**（同じ行に配置）
+    - 次の一手 = ユーザーが登録したタスクに対してAIが判定した「最初の一歩」
+    - これをやればタスクが進む、という具体的なアクション
   - 見積もり時間、期限ラベル
-  - 「集中する」ボタン → 集中モードへ
+  - **「集中する」ボタン**（改行入り）:
+    ```
+    集中
+    する
+    ```
+    → 集中モードへ
 - **下部: 待ち＆スケジュール（横並び）**:
   - **左: 「待ち中」セクション**
     - status="waiting" のタスクを小さく表示
@@ -282,76 +296,84 @@ const userProfile = {
 ### 7.2 メモ
 - **タブ**: 整理済み（小さく）/ 未整理（メイン）
 - 未整理タブ: フルスクリーン textarea
-- 整理整頓ボタン → ボトムシートでプレビュー
-- **登録種別**: 2種類のみ
-  - **ナレッジ**: 知見・参考情報として登録
-  - **タスク**: やることとして登録
-- プレビュー候補:
-  - 種別選択（ナレッジ / タスク）
+- **「AIで整理提案」ボタン** → ボトムシートでプレビュー
+- **プレビュー表示（複数件縦並び）**:
+  - 各アイテムのレイアウト（コンパクト、ラベル不要）:
+    ```
+    1行目: タイトル（改行OK）    [削除][追加]
+    2行目: [タスク] [ナレッジ]   ← AIが提案
+    3行目: [今日] [明日] [今週] [いつか]
+    ```
   - **タスクの場合**:
-    - 親タスク候補を表示（モック固定）
-    - 「変更」で親タスク選択可能
-    - **親タスク未選択 → 親タスクとして登録される**
-    - 期限を選択: "今日" | "明日" | "今週" | "いつか"
+    - デフォルトは親タスクとして登録
+    - タップで親タスク選択可能
   - **ナレッジの場合**:
     - タグ選択
   - 「追加」→ tasks/knowledgeに追加、メモから削除し整理済みへ
   - 「削除」→ 候補を破棄
   - **5秒以内の取り消し機能**（トースト）
 
-### 7.3 タスク（親タスク一覧）
+### 7.3 タスク（タスク一覧）
 - **カテゴリフィルター**（チップ横スクロール）:
   - 「すべて」| 「仕事」| 「プライベート」| 「その他」
-  - 選択中のカテゴリで親タスクをフィルタリング
+  - 選択中のカテゴリでタスクをフィルタリング
 - リスト表示:
-  - タイトル
-  - 進捗（例: 3/12）
-  - 次の一手: 子タスク名1行
-- 親タスクタップ → 親詳細（子一覧）へ遷移
-
-### 7.3.1 親詳細（子タスク一覧）
-- ヘッダー: 親タスク名、戻るボタン
-- 子タスクリスト（優先順位順）:
-  - 子タスク名、見積もり、期限ラベル
+  - タスク名
+  - 見積もり時間、期限ラベル
+  - 次の一手（AIが生成したもの、あれば表示）
   - **左スワイプ: 完了**
   - **右スワイプ: 削除**
-- 子タスクタップ → 子詳細へ遷移
+- タスクタップ → タスク詳細へ遷移
 
-### 7.3.2 子詳細（編集画面）
+### 7.3.1 タスク詳細（編集画面）
 - 編集可能項目:
   - タイトル
+  - カテゴリ
   - 見積もり時間
   - 期限（dueType選択）
   - ステータス
-  - 親タスク移動
+- 表示のみ（AI生成、手動変更不可）:
+  - 次の一手
+  - 完了条件
 - 「保存」「削除」ボタン
 
 ### 7.4 ナレッジ
+- **ヘッダー**: 「ナレッジ」+ 「タグ管理」ボタン + 「新規」ボタン
+- **2段階ステージ**: お試し(trial) / 実証済み(proved)
+  - proved のナレッジには**マスタードバッジ**（黄色）を表示
+- **ステージフィルター**（チップ横スクロール）:
+  - 「すべて」| 「お試し」| 「実証済み」
+  - **デフォルト: 「実証済み」**
 - タグフィルタ（チップ横スクロール）
 - カード:
-  - 概要（title）
+  - 概要（title）+ ステージバッジ
   - URL（あれば表示、タップで開く）
   - タグ（複数表示）
 - 概要が空の場合: OGPタイトルをモック表示
+- **「新規」ボタン** → 新規ナレッジ登録（ボトムシート）
 - カードタップ → 編集ボトムシート:
   - 概要編集
   - URL編集
   - タグ選択（サジェスト + 新規作成）
+  - ステージ切り替え（お試し/実証済み）
   - 「削除」ボタン
 - タグ管理: 新規登録 / 削除可能
 
 ### 7.5 集中モード
-- **「これだけやれ」**（大きく表示）
-- 上部: 親タスク名（小）
-- 中央: **子タスク名（大きく強調表示）**
-- **補足情報**（小さく表示）:
-  - 予想時間（estimateMin）
-  - 〆切（dueType）
-  - 完了条件（completionCriteria）※AI生成、手動変更不可
+- **レイアウト（上から順に）**:
+  1. **「これだけやれ」**（大きく表示）
+  2. **次の一手テキスト**（大きく強調表示、ラベルなし）
+  3. **予想時間**: X分
+  4. **〆切**: 今日/明日/今週/いつか
+  5. **完了条件**: 完了条件テキスト
+  6. **タスク名 ▼** ← アコーディオン（クリックで展開、ラベルなし）
+- **アコーディオン内容**:
+  - タスク名と子タスク候補が一体化（分離しない）
+  - 子タスク候補（上位3件、AIが生成したもの）
+  - ※プロトタイプではモック表示
 - **カウントダウンタイマー**: 見積もり時間から開始
   - 一時停止 / 再開ボタン
   - 時間超過時: 色が変わる（赤系）
-- 「詳細を見る」→ 親タスクに紐づく上位3件の子タスク表示
 - 下部ボタン:
   - **「完了した」ボタン** → status=done、トースト、メインへ戻る
   - **「待ち」ボタン** → status=waiting、待ち中セクションへ移動、メインへ戻る
@@ -368,17 +390,23 @@ const userProfile = {
   - **「まだ待ち」** → 何もせずダイアログを閉じる
 - **UI**: センター配置のモーダルダイアログ（ボトムシートではない）
 
-### 7.7 設定画面
-- **アクセス**: メイン画面右上の設定アイコンをタップ
-- **ヘッダー**: 「設定」、戻るボタン（×）
+### 7.7 設定画面（5番目のタブ）
+- **アクセス**: ナビバーの👤（ログインアイコン）をタップ、または横スワイプ
+- **ナビバー**: 他の画面と同様に表示（5番目のタブとして統合）
+- **ヘッダー**: 「設定」
 - **タブ**: 「メモ」|「要約」
 - **メモタブ**:
   - 自分の情報を入力する textarea
-  - 「要約する」ボタン（タップで要約タブへ遷移、要約を生成）
-  - 説明: 「あなたの情報を入力してください。AIがタスク管理に役立つアドバイスを生成します。」
+  - **「AIで要約する」ボタン**（グラデーション色、「AIで3つを再提案」と同じスタイル）
+  - 説明: 「以下の情報を入力してください。3つだけを抽出したり、タスク/ナレッジ判定に利用します。」
+    - どんなことを得意としているか（例：上流工程）
+    - どの会社か（事業会社？SIer？SES？コンサル？）
+    - どんなプロジェクトに所属しているか
+    - どんな役割か（例：PM）
+  - ※判定に不要な情報は要約されない
 - **要約タブ**:
   - AI生成の要約を表示（モック固定値）
-  - 「再生成」ボタン（プロトタイプでは動作しない）
+  - ※「再生成」ボタンは削除
 - **データリセット**ボタン（画面下部）
 
 ---
@@ -393,7 +421,8 @@ const userProfile = {
 
 ### メイン
 - [ ] 3カードの視認性は十分
-- [ ] タスク名が大きく表示され読みやすい
+- [ ] 次の一手が大きく表示され、今やるべきことが明確
+- [ ] タスク名は小さく表示され、文脈として理解できる
 - [ ] 「集中する」ボタンの意図が伝わる
 - [ ] 「3つを更新」ボタンの発見しやすさ
 - [ ] 待ち＆スケジュールの横並びレイアウトが使いやすい
@@ -420,7 +449,8 @@ const userProfile = {
 
 ### 集中モード
 - [ ] 「これだけやれ」の強調が効果的
-- [ ] タスク名が大きく表示され集中できる
+- [ ] 次の一手が大きく表示され集中できる
+- [ ] タスク名は小さく表示され文脈が分かる
 - [ ] 完了条件の表示が有用
 - [ ] カウントダウンの視認性
 - [ ] 一時停止/再開が分かりやすい
@@ -478,6 +508,57 @@ const userProfile = {
   - 親タスク未選択→親タスク登録フロー
   - dueType "なし"→"いつか"
 - 次のアクション: index.html v4作成
+
+### 2025-12-29（v4→v5検証）
+- 実施環境: ローカル / Chrome / Mac
+- 結果: v4フィードバックを反映しv5へ
+- 気づき:
+  - 5画面ナビ（設定をタブに統合、👤ログインアイコン）
+  - 横スワイプでループ遷移（設定→メイン）
+  - 「3つを更新」→「AIで3つを再提案」（AI生成モック）
+  - 「整理整頓」→「AIで整理提案」
+  - メモプレビュー: 複数件表示、コンパクトレイアウト（ラベル不要）
+  - モックデータ: 長文タスク名で折り返し確認
+- 次のアクション: index.html v5作成
+
+### 2025-12-29（v5→v6検証）
+- 実施環境: ローカル / Chrome / Mac
+- 結果: v5フィードバックを反映しv6へ
+- 気づき:
+  - 親タスク概念を廃止（タスクのみ登録、子タスクはAI生成）
+  - タブラベルを大きく、👤アイコンは横幅を小さく
+  - ナレッジ2段階復元（お試し/実証済み）+ 新規登録ボタン
+  - 設定画面: 「要約する」→「AIで要約する」（グラデーション）、「再生成」削除
+- 次のアクション: index.html v6作成
+
+### 2025-12-29（v6→v7検証）
+- 実施環境: ローカル / Chrome / Mac
+- 結果: v6フィードバックを反映しv7へ
+- 気づき:
+  - 「集中する」ボタンを改行入りに（集中\nする）
+  - 「AIで3つを再提案」更新不要時は灰色で無効化（押すとアラート）
+  - 集中モード: 次の一手を縦横2倍に拡大
+  - ナレッジ: ステージフィルター追加（デフォルト: 実証済み）
+  - 設定画面: 説明文を具体的に（得意分野、会社タイプ、役割など）
+- 次のアクション: index.html v7作成
+
+### 2025-12-29（v7→v8検証）
+- 実施環境: ローカル / Chrome / Mac
+- 結果: v7フィードバックを反映しv8へ
+- 気づき:
+  - 集中モード: 親タスク名と「次の一手」ラベルを非表示
+  - 集中モード: 次の一手のみを大きく表示（集中のため）
+  - 集中モード: 「詳細」ボタン追加→アコーディオンで親タスク名・その他情報を表示
+- 次のアクション: index.html v8作成
+
+### 2025-12-29（v8→v9検証）
+- 実施環境: ローカル / Chrome / Mac
+- 結果: v8フィードバックを反映しv9へ
+- 気づき:
+  - 集中モード: レイアウト整理（これだけやれ→次の一手→予想時間→〆切→完了条件→タスク名）
+  - 集中モード: タスク名を▼付きアコーディオンに変更
+  - 集中モード: アコーディオン内に子タスク候補（上位3件）を表示
+- 次のアクション: index.html v9作成
 
 ### YYYY-MM-DD:
 - 実施環境:

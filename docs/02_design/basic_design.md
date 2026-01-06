@@ -32,92 +32,105 @@ depends_on:
 - Google Calendar API（読み取り専用）
 - Google Gemini API（タスク評価の実行）
 
-## 2. 画面設計（改善版）
+## 2. 画面設計
 
-### 2.1 画面数削減（8画面→4画面）
+### 2.1 画面構成（5画面 + オーバーレイ）
 
-- **G-01**：ホーム画面（概況＋インボックス入力統合）
-- **G-02**：処理画面（インボックス＋タスク一覧統合）  
-- **G-03**：詳細画面（タスク/ナレッジ共通）
-- **G-04**：設定画面（Googleカレンダー／Gemini API設定／手動評価実行）
+- **G-01**：メイン画面（今やる3つ + 待ち中 + スケジュール）
+- **G-02**：メモ画面（整理済み/未整理タブ + AI整理提案）
+- **G-03**：タスク画面（カテゴリフィルタ + リスト + 詳細編集）
+- **G-04**：ナレッジ画面（ステージ/タグフィルタ + 編集 + タグ管理）
+- **G-05**：設定画面（プロファイルメモ + AI要約）
+- **G-06**：集中モード（オーバーレイ、タイマー付き）
 
-### 2.2 ホーム画面（G-01）改善版
+### 2.2 メイン画面（G-01）
 
 ```
 ┌─────────────────────────────┐
-│ MITSUDAKE        2025.12.01 │
+│ [メイン][メモ][タスク][ナレッジ][👤]│
+├─────────────────────────────┤
+│ 今やる「3つだけ」  [AIで3つを再提案]│
 │                             │
-│ 💭 [今すぐメモ...........] 📎│ ← 常時表示
-│                             │
-│ 今日の3つ ────────────── │
 │ ┌────────────────────────┐ │
-│ │ □ X-mobile仕様書 🐸      │ │ ← ロングプレスで完了
-│ │   90分 dislike:5          │ │
+│ │ 新規プロジェクトの企画書... │ │
+│ │ 次の一手                   │ │
+│ │ Notionを開いて...  [集中] │ │
+│ │ 30分 ・ 今日               │ │
+│ └────────────────────────┘ │
+│ ┌────────────────────────┐ │
+│ │ （同様のカード x2）        │ │
 │ └────────────────────────┘ │
 │                             │
-│ 予定 ────────────────── │
-│ 14:00 バンダイ定例          │
-│                             │
-│ [2分タスク:3] [インボックス:5]│ ← タブ切替
+│ ┌──────────┐ ┌──────────┐ │
+│ │ 待ち中(2) │ │ 今日の予定│ │
+│ │ ・経費精算│ │ 10:00 MTG │ │
+│ │ ・忘年会  │ │ 14:00 1on1│ │
+│ └──────────┘ └──────────┘ │
 └─────────────────────────────┘
 ```
 
 **特徴：**
-- インボックス入力は常時表示
-- タスクはインライン完了可能
-- 2分タスクとインボックスはタブ切替
-- Pull-to-Actionジェスチャー対応
+- 3枚カードを常時表示（スクロールなし）
+- 「集中する」ボタンで集中モードへ遷移
+- 待ち中とスケジュールを下部に横並び配置
+- 待ち中タップで待ち解除ダイアログ
 
-### 2.3 タスク操作設計（インライン完了）
-
-**ホーム画面でのタスクカード操作：**
+### 2.3 集中モード（G-06）
 
 ```
-        ↑ 上スワイプ
-        詳細を開く（オプション）
-         
-← 左     [タスク]     右 →
- 後で                 完了
-         
-        ↓ 下スワイプ
-        2分タスク化
+┌─────────────────────────────┐
+│ ×                           │
+│                             │
+│        これだけやれ          │
+│                             │
+│   Notionを開いて構成案を     │
+│   書き始める                 │
+│                             │
+│ 予想時間: 30分               │
+│ 〆切: 今日                   │
+│ 完了条件: 構成案を3パターン  │
+│                             │
+│ 新規プロジェクトの企画書... ▼│
+│                             │
+│        25:00                │
+│     [一時停止]              │
+│                             │
+│ [完了した]      [待ち]      │
+└─────────────────────────────┘
 ```
 
-**ロングプレス完了：**
-- 0.5秒：振動フィードバック
-- 1.0秒：チェックマークアニメーション
-- リリース：完了
+**特徴：**
+- 次の一手を最大サイズで表示
+- カウントダウンタイマー（見積もり時間から開始）
+- タスク名はアコーディオンで折りたたみ
+- 「完了した」「待ち」の2ボタンで状態変更
 
-**詳細画面（オプション）：**
-- 必要時のみアクセス
-- スコア表示
-- 編集機能
+### 2.4 タスク操作設計
 
-### 2.4 インボックス処理設計（スワイプ処理）
+**タスク画面での操作：**
+- カテゴリフィルターでフィルタリング
+- 左スワイプ → 完了
+- 右スワイプ → 削除
+- タップ → 詳細画面へ遷移
 
-**インボックスタブでのカード処理：**
-- 右スワイプ → タスク化（自動設定）
-- 左スワイプ → 削除（Undo可能）
-- 下スワイプ → someday送り
-- タップ → 詳細編集
-
-**視覚効果：**
-- 全項目が見える（残量確認）
-- 処理済みはスライドアウト
-- 完了時「✨スッキリ！」演出
+**タスク詳細画面：**
+- タイトル、カテゴリ、見積もり、期限、ステータスを編集可能
+- 次の一手、完了条件はAI生成のため表示のみ
 
 ## 3. データ設計
 
 ### 3.1 主なエンティティ
 
 - User
-- InboxItem
-- Task
-- TaskScore（LLM評価結果）
-- KnowledgeItem（一次／二次）
-- DailyFocus（今日の3つ）
-- ScheduleEvent（カレンダー）
-- ExportLog（任意）
+- Task（フラット構造、親タスク概念廃止）
+- TaskScore（優先度計算用）
+- Memo（整理済み/未整理）
+- KnowledgeItem（お試し/実証済み）
+- Tag
+- DailyFocus（今やる3つ）
+- TodaySchedule（カレンダーモック）
+- UserProfile（設定画面用）
+- AppState（クライアント状態）
 
 ### 3.2 エンティティ概要
 #### User
@@ -126,53 +139,57 @@ depends_on:
 - name
 - settings（JSON）
 
-#### InboxItem
-- id, user_id
-- text, url
-- role_tags[], type_tag, time_tag
-- created_at
-- status（inbox / processed / deleted）
-- auto_extracted（JSON） ← 自然言語解析結果
-  - project
-  - due_at
-  - time_estimate_min
-
 #### Task
 - id, user_id
-- title, detail
-- project（bandai / x_mobile / seed / egos / private 等）
-- category（core_work / admin / learning / life / hobby）
-- time_tag（today / this_week / this_month / someday）
-- status（active / waiting / someday / done）
-- due_at, created_at, time_estimate_min
-- energy（high / medium / low）
-- tags[]
-- source_inbox_id
-- completed_at
+- title: タスク名
+- category: "仕事" / "プライベート" / "その他"
+- status: "active" / "waiting" / "someday" / "done"
+- dueType: "overdue" / "today" / "tomorrow" / "week" / "someday"
+- estimateMin: 見積もり時間（分）
+- priorityScore: 優先度スコア（0-100）
+- completionCriteria: 完了条件（AI生成）
+- nextStep: 次の一手（AI生成）
+- created_at, updated_at, completed_at
 
-#### TaskScore（LLM評価結果）
-- id
-- user_id
-- task_id
-- is_two_minute（bool）
-- impact_score（int, 1〜5）
-- urgency_score（int, 1〜5）
-- dislike_score（int, 1〜5）
-- focus_needed（"high" | "medium" | "low"）
+※ 親タスク概念は廃止。タスクはフラット構造。
+※ nextStep と completionCriteria は「AIで3つを再提案」時にAIが生成。
+
+#### TaskScore
+- id, user_id, task_id
+- impact_score（1-5）
+- urgency_score（1-5）
 - priority_score（int）
-- evaluated_at（評価日時）
+- evaluated_at
 
-※ Task と TaskScore は 1:1 を想定（後から再評価する場合は上書き or 履歴を別テーブルに）。
+#### Memo
+- sorted: 整理済みメモ（string）
+- unsorted: 未整理メモ（string）
+
+※ 境界マーカーは廃止し、タブで切り替え。
+
+#### KnowledgeItem
+- id, user_id
+- title: 概要（空の場合はOGP補完）
+- url: URL（任意）
+- tags[]: タグIDの配列
+- stage: "trial" / "proved"
+- created_at, updated_at
+
+#### Tag
+- id
+- name: タグ名
 
 #### DailyFocus
 - id, user_id
 - date
-- task_ids[3]（今日の3つに選ばれたタスクID）
+- task_ids[3]（今やる3つ）
 - completed_count (0-3)
+- needs_update: boolean
 - created_at, updated_at
 
-#### ScheduleEvent / KnowledgeItem
-前回設計と同様の粒度で定義（ここでは割愛）
+#### UserProfile
+- profileMemo: 自分の情報メモ
+- profileSummary: AI生成の要約
 
 ## 4. LLM連携フォーマット設計
 
@@ -199,34 +216,47 @@ depends_on:
 - 時間帯により初期値を調整する（朝は「今日・仕事寄り」、夜は「明日・生活寄り」など）。
 - 実装例は `02_design/detailed_design.md` に記載。
 
-### 5.1 「今日最初にやる3つ」の選定ロジック（システム側）
+### 5.1 「今やる3つ」の選定ロジック
 
 #### 前提
-- タスクと評価結果が結合できる状態になっていること。
+- タスクが存在し、status=active のタスクがあること。
 
 #### 対象タスク条件
-- 未完了で「今日/今週」タグが付いたタスク。
-- 2分タスク判定のものは除外。
+- status=active のタスクのみ（waiting/someday/done は除外）。
+
+#### 今日スコア計算
+```
+score = 1.2*urgency + 1.0*impact + 0.8*staleness - 0.6*effort - 1.5*blocked
+```
+
+特徴量（0〜1スケール）:
+- urgency: `clamp((24h - time_remaining) / 24h, 0, 1)`
+- impact: `TaskScore.impact_score / 5`
+- staleness: `min(days_since_touched / 14, 1)`
+- effort: `min(estimated_minutes / 90, 1)`
+- blocked: `1 if status=waiting else 0`
+
+#### ガードレール
+- 24h以内にdueがあるタスクを最低1件確保
+- 合計見積りが180分を超える場合は60分以下のタスクを優先
 
 #### 手順
-1. まず「嫌度が高いタスク」から1件選ぶ（なければ総合スコア上位）。
-2. 次に「仕事カテゴリ」から1件選ぶ（なければ残りから上位）。
-3. 最後に「学習/生活カテゴリ」から1件選ぶ（なければ残りから上位）。
-4. 選ばれた3件を「今日の3つ」として保存する。
+1. status=active のタスクを抽出
+2. 今日スコアを計算してソート
+3. 上位3件を選定
+4. ガードレールを適用して調整
+5. 選ばれた3件に対してAIが「次の一手」「完了条件」を生成
+6. DailyFocus に保存
+
+#### 再計算タイミング
+- ユーザーが「AIで3つを再提案」ボタンを押したときのみ
+- todayFocusNeedsUpdate=true の場合のみボタンが有効
+- タスク完了/追加/削除後に todayFocusNeedsUpdate=true に設定
 
 **重要な方針：**
-- このロジックはバックエンド側に実装
-- LLMの中では一切選定しない
-- 選定ルールの変更はコード修正のみで完結
-
-### 5.2 2分タスクリスト
-
-#### 対象
-- 未完了で2分タスク判定のもの。
-
-#### ソート
-- 総合スコアの高い順。
-- 上位 N 件（例：10件）を「2分タスク」一覧として表示
+- 選定ロジックはバックエンド側に実装
+- 次の一手と完了条件はAIが生成（手動入力不可）
+- 自動更新は行わず、手動操作のみで再計算
 
 ## 6. 外部連携設計
 

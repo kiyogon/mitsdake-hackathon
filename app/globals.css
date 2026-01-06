@@ -1,0 +1,208 @@
+@import url("https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --cream: #faf8f5;
+  --surface: #f5f1eb;
+  --text-primary: #3d3630;
+  --text-secondary: #8b7e74;
+  --terracotta: #c4785c;
+  --olive: #7d8b6a;
+  --mustard: #d4a84b;
+  --dusty: #c45c5c;
+  --divider: #e5dfd6;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  color: var(--text-primary);
+  background: var(--cream);
+  font-family: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN",
+    "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", Meiryo,
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ユーティリティ */
+@layer utilities {
+  .text-primary {
+    color: var(--text-primary);
+  }
+  .text-secondary {
+    color: var(--text-secondary);
+  }
+  .bg-cream {
+    background-color: var(--cream);
+  }
+  .bg-surface {
+    background-color: var(--surface);
+  }
+  .border-divider {
+    border-color: var(--divider);
+  }
+}
+
+/* カード */
+.card {
+  background-color: var(--surface);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+/* チップ */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.chip-default {
+  background-color: var(--surface);
+  color: var(--text-secondary);
+}
+
+.chip-active {
+  background-color: var(--terracotta);
+  color: white;
+}
+
+/* ボタン */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 24px;
+  border-radius: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  border: none;
+}
+
+.btn-primary {
+  background-color: var(--terracotta);
+  color: white;
+}
+
+.btn-primary:hover {
+  opacity: 0.9;
+}
+
+.btn-secondary {
+  background-color: var(--surface);
+  color: var(--text-primary);
+}
+
+.btn-danger {
+  background-color: var(--dusty);
+  color: white;
+}
+
+/* 期限バッジ */
+.due-badge {
+  display: inline-flex;
+  padding: 4px 8px;
+  border-radius: 16px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.due-overdue {
+  background-color: rgba(196, 92, 92, 0.15);
+  color: var(--dusty);
+}
+
+.due-today {
+  background-color: rgba(196, 120, 92, 0.15);
+  color: var(--terracotta);
+}
+
+.due-default {
+  background-color: var(--surface);
+  color: var(--text-secondary);
+}
+
+/* ステータスバッジ */
+.status-badge {
+  display: inline-flex;
+  padding: 4px 8px;
+  border-radius: 16px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.status-waiting {
+  background-color: rgba(212, 168, 75, 0.15);
+  color: #b8922a;
+}
+
+.status-done {
+  background-color: rgba(125, 139, 106, 0.15);
+  color: var(--olive);
+}
+
+/* 入力フィールド */
+input,
+textarea,
+select {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background-color: white;
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--terracotta);
+}
+
+/* スワイプヒント */
+.swipe-hint {
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-secondary);
+  padding: 8px;
+}
+
+/* アニメーション */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.2s ease-out;
+}

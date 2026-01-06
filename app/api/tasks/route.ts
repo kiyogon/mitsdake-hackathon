@@ -1,0 +1,111 @@
+import { NextRequest, NextResponse } from "next/server";
+import { supabaseAdmin } from "@/lib/supabase/server";
+import { TaskInsert } from "@/types/database";
+
+// 単一ユーザー前提のユーザーID
+const DEFAULT_USER_ID = "00000000-0000-0000-0000-000000000001";
+
+/**
+ * GET /api/tasks
+ * タスク一覧を取得
+ * Query params:
+ *   - status: active | waiting | someday | done (optional, カンマ区切りで複数指定可)
+ */
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const statusParam = searchParams.get("status");
+
+    let query = supabaseAdmin
+      .from("tasks")
+      .select("*")
+      .eq("user_id", DEFAULT_USER_ID)
+      .order("created_at", { ascending: false });
+
+    // ステータスでフィルタリング
+    if (statusParam) {
+      const statuses = statusParam.split(",").map((s) => s.trim());
+      query = query.in("status", statuses);
+    }
+
+    const { data, error } = await query;
+
+    if (error) {
+      console.error("Failed to fetch tasks:", error);
+      return NextResponse.json(
+        { error: "タスクの取得に失敗しました" },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({ tasks: data });
+  } catch (error) {
+    console.error("Unexpected error:", error);
+    return NextResponse.json(
+      { error: "予期しないエラーが発生しました" },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * POST /api/tasks
+ * 新規タスクを作成
+ */
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+
+    // バリデーション
+    if (!body.title || typeof body.title !== "string") {
+      return NextResponse.json(
+        { error: "タイトルは必須です" },
+        { status: 400 }
+      );
+    }
+
+    const taskData: TaskInsert = {
+      user_id: DEFAULT_USER_ID,
+      title: body.title.trim(),
+      status: body.status || "active",
+      category: body.category || "inbox",
+      due_type: body.due_type || "none",
+      due_at: body.due_at || null,
+      estimate_min: body.estimate_min || null,
+      next_step: body.next_step || null,
+      completion_criteria: body.completion_criteria || null,
+      last_touched_at: new Date().toISOString(),
+    };
+
+    // ステータスのバリデーション
+    const validStatuses = ["active", "waiting", "someday", "done"];
+    if (!validStatuses.includes(taskData.status!)) {
+      return NextResponse.json(
+        { error: "無効なステータスです" },
+        { status: 400 }
+      );
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("tasks")
+      .insert(taskData)
+      .select()
+      .single();
+
+    if (error) {
+      console.error("Failed to create task:", error);
+      return NextResponse.json(
+        { error: "タスクの作成に失敗しました" },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({ task: data }, { status: 201 });
+  } catch (error) {
+    console.error("Unexpected error:", error);
+    return NextResponse.json(
+      { error: "予期しないエラーが発生しました" },
+      { status: 500 }
+    );
+  }
+}

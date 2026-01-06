@@ -1,0 +1,23 @@
+# Dependencies
+node_modules
+
+# Next.js
+.next/
+out/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Testing
+.playwright-mcp/
+
+# MCP (personal config)
+.mcp.json

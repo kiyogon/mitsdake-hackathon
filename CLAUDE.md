@@ -96,3 +96,8 @@ When specs conflict, follow the order defined in `docs/README.md`.
 - Red: overdue only
 - Yellow: "proved" knowledge badge only
 - No chat bubbles, AI logos, mic input, flashy gradients
+
+## Claude Code Behavior Rules
+
+- **代替処理の禁止**: ツールが失敗した場合、勝手に代替手段で処理を続行しない。ブロッカーとして STATUS.md に記録し、ユーザーに報告する。
+- **判断の確認**: 指示にない重要な判断が必要な場合は、ユーザーに確認を取る。
