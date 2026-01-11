@@ -160,6 +160,22 @@ function LoginContent() {
         <br />
         Googleカレンダーとの連携が可能になります。
       </p>
+
+      {/* フッターリンク */}
+      <div className="flex justify-center gap-4 mt-6 pt-4 border-t border-divider">
+        <a
+          href="/privacy"
+          className="text-text-secondary text-xs hover:text-text-primary transition-colors"
+        >
+          プライバシーポリシー
+        </a>
+        <a
+          href="/terms"
+          className="text-text-secondary text-xs hover:text-text-primary transition-colors"
+        >
+          利用規約
+        </a>
+      </div>
     </div>
   );
 }
