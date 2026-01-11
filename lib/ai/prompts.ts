@@ -86,6 +86,20 @@ export interface TaskForNextStep {
   category: string;
 }
 
+export interface CompletedStep {
+  step: string;
+  completed_at: string;
+}
+
+export interface TaskForNextStepWithHistory {
+  id: string;
+  title: string;
+  next_step: string | null;
+  done_definition: string | null;
+  category: string;
+  completed_next_steps: CompletedStep[];
+}
+
 /**
  * 次の一手生成用プロンプトを生成
  */
@@ -106,6 +120,67 @@ export function buildNextStepPrompt(task: TaskForNextStep): string {
 - 動詞で始める（例: 「〜を開く」「〜に電話する」「〜を書く」）
 - 曖昧な表現は避ける（×「検討する」→○「A案とB案の比較表を作成する」）
 - 15分以内で完了できる粒度が理想
+
+### 完了条件 (done_definition)
+- タスクが完了したと判断できる明確な状態
+- 客観的に確認可能な条件
+- 例: 「メールを送信完了」「ファイルをGoogleドライブにアップロード済み」
+
+## 出力形式
+
+以下のJSON形式で出力してください。他のテキストは不要です。
+
+\`\`\`json
+{
+  "next_step": "具体的な次の一手",
+  "done_definition": "明確な完了条件"
+}
+\`\`\``;
+}
+
+/**
+ * 次の一手生成用プロンプト（履歴とプロファイル考慮版）
+ * 既に完了した次の一手を考慮して、次のステップを提案
+ */
+export function buildNextStepWithHistoryPrompt(
+  task: TaskForNextStepWithHistory,
+  profileSummary?: string
+): string {
+  const completedStepsText = task.completed_next_steps.length > 0
+    ? task.completed_next_steps
+        .map((s, i) => `${i + 1}. ${s.step}`)
+        .join('\n')
+    : 'なし';
+
+  const profileSection = profileSummary
+    ? `## ユーザープロファイル
+
+${profileSummary}
+
+`
+    : '';
+
+  return `あなたはGTD（Getting Things Done）の専門家です。以下のタスクに対して「次の一手」と「完了条件」を提案してください。
+
+${profileSection}## タスク情報
+
+- タイトル: ${task.title}
+- カテゴリ: ${task.category}
+- 現在の完了条件: ${task.done_definition || 'なし'}
+
+## 既に完了した次の一手
+
+${completedStepsText}
+
+## 提案のガイドライン
+
+### 次の一手 (next_step)
+- 具体的で即座に実行可能なアクション
+- 動詞で始める（例: 「〜を開く」「〜に電話する」「〜を書く」）
+- 曖昧な表現は避ける（×「検討する」→○「A案とB案の比較表を作成する」）
+- 15分以内で完了できる粒度が理想
+- **重要**: 既に完了した次の一手とは異なる、次のステップを提案すること
+- ユーザーの作業スタイルに合わせた提案を心がける
 
 ### 完了条件 (done_definition)
 - タスクが完了したと判断できる明確な状態
@@ -186,6 +261,7 @@ export interface ProfileData {
 
 /**
  * プロファイル要約用プロンプトを生成
+ * タスク優先順位付けに活用するための情報を抽出
  */
 export function buildProfileSummaryPrompt(
   memoText: string,
@@ -195,9 +271,10 @@ export function buildProfileSummaryPrompt(
     .map((k) => `- ${k.title} (${k.stage === 'proved' ? '実証済み' : 'お試し'})`)
     .join('\n');
 
-  return `あなたはパーソナルアシスタントです。以下の情報を元に、ユーザーのプロファイルを要約してください。
+  return `あなたはタスク管理の専門家です。以下の情報を分析し、ユーザーのプロファイルを抽出してください。
+このプロファイルは、タスクの優先順位決定や「次の一手」の提案に活用されます。
 
-## ユーザーのメモ
+## ユーザーのメモ（自己紹介・活動内容）
 
 ${memoText}
 
@@ -205,19 +282,29 @@ ${memoText}
 
 - 完了タスク数: ${profileData.completedTaskCount}件
 - 平均完了時間: ${profileData.averageCompletionTime}分
-- よく使うカテゴリ: ${profileData.topCategories.join(', ')}
+- よく使うカテゴリ: ${profileData.topCategories.join(', ') || 'なし'}
 - ナレッジ数: ${profileData.knowledgeCount}件
 
 ## 最近のナレッジ
 
 ${recentKnowledgeList || 'なし'}
 
-## 要約のガイドライン
+## 抽出のガイドライン
 
-- 2-3文で簡潔にまとめる
-- ユーザーの興味・関心を把握
-- 作業スタイルの傾向を分析
-- 日本語で出力
+### summary（プロファイル要約）
+- ユーザーが**どんな仕事**をしているか（職種、役割、クライアント名）を明記
+- **個人開発プロジェクト**があれば名前を含める
+- **趣味**も含める
+- 3-4文で具体的にまとめる（抽象的な表現は避ける）
+
+### interests（興味・関心）
+- 具体的な技術領域（AI、DX、セキュリティ等）
+- 取り組んでいるプロジェクト名
+- 趣味・プライベートの関心事
+
+### work_style（作業スタイル）
+- 複数のクライアント/プロジェクトを並行している場合はその旨を含める
+- 統計データからわかる傾向（タスク完了ペース等）
 
 ## 出力形式
 
@@ -225,9 +312,9 @@ ${recentKnowledgeList || 'なし'}
 
 \`\`\`json
 {
-  "summary": "プロファイル要約（2-3文）",
-  "interests": ["興味・関心1", "興味・関心2", "興味・関心3"],
-  "work_style": "作業スタイルの特徴（1文）"
+  "summary": "具体的なプロファイル要約（職種・プロジェクト・趣味を含む3-4文）",
+  "interests": ["具体的な興味・関心1", "具体的な興味・関心2", "具体的な興味・関心3", "具体的な興味・関心4", "具体的な興味・関心5"],
+  "work_style": "作業スタイルの特徴（並行プロジェクト数など）"
 }
 \`\`\``;
 }

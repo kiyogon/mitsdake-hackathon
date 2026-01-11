@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { TabNavigation } from "@/components/layout/TabNavigation";
 import { ServiceWorkerRegistration } from "@/components/pwa/ServiceWorkerRegistration";
+import { Providers } from "@/components/providers/Providers";
 
 export const metadata: Metadata = {
   title: "MITSUDAKE - 今日やる3つだけ",
@@ -52,9 +53,11 @@ export default function RootLayout({
         <link rel="apple-touch-icon" href="/icons/icon-152x152.png" />
       </head>
       <body className="antialiased bg-cream">
-        <ServiceWorkerRegistration />
-        <TabNavigation />
-        <main className="pt-12 min-h-screen">{children}</main>
+        <Providers>
+          <ServiceWorkerRegistration />
+          <TabNavigation />
+          <main className="pt-12 min-h-screen">{children}</main>
+        </Providers>
       </body>
     </html>
   );

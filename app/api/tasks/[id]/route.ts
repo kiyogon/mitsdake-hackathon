@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { TaskUpdate } from "@/types/database";
+import { TaskUpdate, CompletedNextStep } from "@/types/database";
 
 // 単一ユーザー前提のユーザーID
 const DEFAULT_USER_ID = "00000000-0000-0000-0000-000000000001";
@@ -57,6 +57,34 @@ export async function PUT(request: NextRequest, context: RouteParams) {
     const { id } = await context.params;
     const body = await request.json();
 
+    // タスクが done になる場合は、現在の next_step を completed_next_steps に移動
+    if (body.status === "done") {
+      // 現在のタスクを取得
+      const { data: currentTask, error: fetchError } = await supabaseAdmin
+        .from("tasks")
+        .select("next_step, completed_next_steps")
+        .eq("id", id)
+        .eq("user_id", DEFAULT_USER_ID)
+        .single();
+
+      if (fetchError && fetchError.code !== "PGRST116") {
+        console.error("Failed to fetch current task:", fetchError);
+      }
+
+      // 現在の next_step があれば履歴に追加
+      if (currentTask?.next_step) {
+        const currentCompletedSteps = (currentTask.completed_next_steps as CompletedNextStep[] | null) || [];
+        const newCompletedSteps: CompletedNextStep[] = [
+          ...currentCompletedSteps,
+          {
+            step: currentTask.next_step,
+            completed_at: new Date().toISOString(),
+          },
+        ];
+        body.completed_next_steps = newCompletedSteps;
+      }
+    }
+
     // 更新可能なフィールドのみ抽出
     const updateData: TaskUpdate = {};
 
@@ -86,6 +114,8 @@ export async function PUT(request: NextRequest, context: RouteParams) {
     if (body.next_step !== undefined) updateData.next_step = body.next_step;
     if (body.completion_criteria !== undefined)
       updateData.completion_criteria = body.completion_criteria;
+    if (body.completed_next_steps !== undefined)
+      updateData.completed_next_steps = body.completed_next_steps;
 
     // last_touched_at を更新
     updateData.last_touched_at = new Date().toISOString();

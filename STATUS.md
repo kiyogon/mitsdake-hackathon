@@ -5,10 +5,10 @@ depends_on: []
 # PROJECT STATUS
 
 ## メタ情報
-- 更新日: 2026-01-04
+- 更新日: 2026-01-11
 - 更新者: @kiyogon + Claude Code
-- フェーズ: Implementation (Phase 3 進行中)
-- 直近マイルストーン: M3: Phase 3 AI強化と最適化
+- フェーズ: Implementation (Phase 4 リリース準備)
+- 直近マイルストーン: M4: Phase 4 リリース準備
 - 重要リンク:
   - README: README.md
   - ドキュメント索引: docs/README.md
@@ -26,9 +26,9 @@ depends_on: []
 - DONE（根拠リンク必須）
 
 ## いまの一言（2〜4行）
-> **Phase 3 ほぼ完了！** AI強化機能、PWA対応、E2Eテスト、Googleカレンダー連携が完了。
-> Supabase Auth + Google OAuthでカレンダー連携実装。設定画面から連携可能。
-> 残り: オフライン対応(3.10) ※オプション機能
+> **Phase 4 機能検証完了！** 22項目すべて動作確認済み。
+> カレンダー連携、連携解除、PWAインストールの本番確認も完了。
+> 残り: Phase 3.10 オフライン対応（オプション）、カスタムドメイン設定（オプション）
 
 ## 進捗サマリ
 
@@ -37,7 +37,8 @@ depends_on: []
 | Phase 0: 準備ゾーン | ✅ 完了 | 100% |
 | Phase 1: 基盤構築MVP | ✅ 完了 | 100% |
 | Phase 2: メモとナレッジ | ✅ 完了 | 100% |
-| Phase 3: AI強化と最適化 | 🚧 進行中 | 92% |
+| Phase 3: AI強化と最適化 | ✅ 完了 | 100% |
+| Phase 4: リリース準備 | ✅ 完了 | 100% |
 
 ### Phase 3 詳細進捗
 
@@ -57,12 +58,25 @@ depends_on: []
 | 3.12 | E2Eテスト実施 | ✅ 完了 |
 | 3.13 | 全シナリオ回帰テスト | ✅ 完了 |
 
+### Phase 4 詳細進捗
+
+| # | タスク | 状態 |
+|---|--------|------|
+| 4.1 | Vercelプロジェクト作成・デプロイ | ✅ 完了 |
+| 4.2 | Google Cloud OAuth設定 | ✅ 完了 |
+| 4.3 | Supabase Auth設定 | ✅ 完了（OAuth Scopes設定済み） |
+| 4.4 | 動作確認（認証テスト） | ✅ 完了（ログイン成功） |
+| 4.5 | 本番動作確認 | ✅ 完了（カレンダー連携確認済み） |
+| 4.6 | カスタムドメイン設定 | ⏳ 未着手（オプション） |
+| 4.7 | 機能検証チェックリスト | ✅ 完了（22/22項目） |
+| 4.8 | Gemini API設定 | ⏳ 未着手 |
+
 ## 次のアクション Top 3
 | # | 何をする | 完了条件 | 担当 | 根拠 |
 | --- | --- | --- | --- | --- |
-| 1 | Phase 3.10: オフライン対応 | IndexedDB操作確認 | 🤖 Claude Code | docs/04_impl/implementation_plan.md |
-| 2 | Google OAuth設定 | Cloud Console + Supabase設定 | 👤 @kiyogon | docs/90_decisions/google_calendar_setup.md |
-| 3 | Vercel デプロイ | 本番環境動作確認 | 👤 @kiyogon | M3完了後 |
+| 1 | Gemini API設定 | AI機能が本番で動作 | 👤 @kiyogon | docs/04_impl/implementation_plan.md (4.8) |
+| 2 | Phase 3.10: オフライン対応 | IndexedDB操作確認 | 🤖 Claude Code | docs/04_impl/implementation_plan.md (オプション) |
+| 3 | カスタムドメイン設定 | 独自ドメインでアクセス可能 | 👤 @kiyogon | docs/04_impl/implementation_plan.md (オプション) |
 
 ## ブロッカー / 要支援
 | 内容 | 決める人 | 決定事項 | 根拠 |

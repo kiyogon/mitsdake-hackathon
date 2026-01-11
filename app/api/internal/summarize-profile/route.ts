@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/server';
 import { buildProfileSummaryPrompt, ProfileData } from '@/lib/ai/prompts';
 import { parseProfileSummaryResponse, AIParseError } from '@/lib/ai/parser';
@@ -8,24 +8,32 @@ const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
 
 /**
  * POST: プロファイルを要約
- * メモと統計データからユーザーのプロファイルを生成
+ * リクエストボディのprofileMemoまたはメモテーブルからプロファイルを生成
  */
-export async function POST() {
+export async function POST(request: NextRequest) {
   try {
     const supabase = supabaseAdmin;
+    const body = await request.json().catch(() => ({}));
 
-    // メモを取得
-    const { data: memo, error: memoError } = await supabase
-      .from('memos')
-      .select('sorted, unsorted')
-      .eq('user_id', DEFAULT_USER_ID)
-      .single();
+    // リクエストボディのprofileMemoを優先、なければメモテーブルから取得
+    let memoText = '';
 
-    if (memoError && memoError.code !== 'PGRST116') {
-      throw memoError;
+    if (body.profileMemo && typeof body.profileMemo === 'string') {
+      memoText = body.profileMemo.trim();
+    } else {
+      // メモを取得
+      const { data: memo, error: memoError } = await supabase
+        .from('memos')
+        .select('sorted, unsorted')
+        .eq('user_id', DEFAULT_USER_ID)
+        .single();
+
+      if (memoError && memoError.code !== 'PGRST116') {
+        throw memoError;
+      }
+
+      memoText = [memo?.sorted || '', memo?.unsorted || ''].filter(Boolean).join('\n');
     }
-
-    const memoText = [memo?.sorted || '', memo?.unsorted || ''].filter(Boolean).join('\n');
 
     // 完了タスクの統計を取得
     const { data: completedTasks, error: tasksError } = await supabase
@@ -104,8 +112,25 @@ export async function POST() {
       throw parseError;
     }
 
-    // 要約をメモの設定に保存（オプション）
-    // 今回は返却のみで保存はスキップ
+    // 要約結果をuser_profilesテーブルに保存
+    const summaryText = `${result.summary}\n\n興味: ${result.interests.join('、')}\n\n仕事スタイル: ${result.work_style}`;
+
+    const { error: upsertError } = await supabase
+      .from('user_profiles')
+      .upsert(
+        {
+          user_id: DEFAULT_USER_ID,
+          profile_memo: memoText,
+          profile_summary: summaryText,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id' }
+      );
+
+    if (upsertError) {
+      console.error('Failed to save profile:', upsertError);
+      // 保存に失敗しても要約結果は返す
+    }
 
     return NextResponse.json({
       profile: {

@@ -4,7 +4,10 @@ import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Task, DailyFocus } from "@/types/database";
 import { WaitingReleaseDialog } from "@/components/task/WaitingReleaseDialog";
-import { useMainPageRealtime } from "@/lib/hooks/useRealtimeSync";
+import { FocusMode } from "@/components/focus/FocusMode";
+import { useMainPageRealtime, useMemoPageRealtime } from "@/lib/hooks/useRealtimeSync";
+import { useToast } from "@/components/ui/Toast";
+import { AIButton } from "@/components/ui/AIButton";
 
 interface CalendarEvent {
   id: string;
@@ -23,7 +26,7 @@ interface FocusCardProps {
 function FocusCard({ task, position, onFocusClick }: FocusCardProps) {
   if (!task) {
     return (
-      <div className="card flex items-center justify-center h-32 border-2 border-dashed border-divider">
+      <div className="card p-3 flex items-center justify-center h-20 border-2 border-dashed border-divider">
         <p className="text-text-secondary text-sm">未設定</p>
       </div>
     );
@@ -57,33 +60,28 @@ function FocusCard({ task, position, onFocusClick }: FocusCardProps) {
     }
   };
 
+  // コンパクト版カード (PC/モバイル共通)
   return (
-    <div className="card">
-      <div className="flex justify-between items-start">
-        <div className="flex-1 pr-4">
+    <div className="card p-3">
+      <div className="flex justify-between items-start gap-2">
+        <div className="flex-1 min-w-0">
           {/* タスク名 */}
           <p className="text-sm text-text-secondary mb-1 line-clamp-1">
             {task.title}
           </p>
 
           {/* 次の一手 */}
-          {task.next_step ? (
-            <div className="mb-3">
-              <span className="text-xs text-terracotta">次の一手</span>
-              <p className="text-base font-medium text-text-primary line-clamp-2">
-                {task.next_step}
-              </p>
-            </div>
-          ) : (
-            <p className="text-base font-medium text-text-primary mb-3 line-clamp-2">
-              {task.title}
-            </p>
-          )}
+          <p className="text-xs text-terracotta font-medium mb-0.5">
+            次の一手
+          </p>
+          <p className="text-xl font-medium text-terracotta mb-2 line-clamp-2">
+            {task.next_step || task.title}
+          </p>
 
           {/* メタ情報 */}
-          <div className="flex gap-2 items-center">
+          <div className="flex gap-2 items-center text-xs">
             {task.estimate_min && (
-              <span className="text-xs text-text-secondary">
+              <span className="text-text-secondary">
                 {task.estimate_min}分
               </span>
             )}
@@ -96,17 +94,27 @@ function FocusCard({ task, position, onFocusClick }: FocusCardProps) {
         {/* 集中するボタン */}
         <button
           onClick={() => onFocusClick(task)}
-          className="btn btn-primary text-xs px-3 py-2 whitespace-pre-wrap text-center leading-tight"
+          className="bg-gradient-to-r from-[#c4785c] to-[#d4a84b] text-white text-xs px-3 py-2 rounded-2xl font-medium flex-shrink-0 hover:opacity-90 transition-all text-center leading-tight"
         >
-          集中{"\n"}する
+          集中<br />する
         </button>
       </div>
     </div>
   );
 }
 
+interface SortingCandidate {
+  id: string;
+  kind: string;
+  title: string;
+  suggested_type: string;
+  due_type: string;
+  status: string;
+}
+
 export default function MainPage() {
   const router = useRouter();
+  const { showToast } = useToast();
   const [dailyFocus, setDailyFocus] = useState<DailyFocus | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [waitingTasks, setWaitingTasks] = useState<Task[]>([]);
@@ -115,6 +123,17 @@ export default function MainPage() {
   const [loading, setLoading] = useState(true);
   const [selectedWaitingTask, setSelectedWaitingTask] = useState<Task | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [focusTask, setFocusTask] = useState<Task | null>(null);
+  const [isFocusModeOpen, setIsFocusModeOpen] = useState(false);
+
+  // Memo state (for PC integrated view)
+  const [memoTab, setMemoTab] = useState<"sorted" | "unsorted">("unsorted");
+  const [sortedText, setSortedText] = useState("");
+  const [unsortedText, setUnsortedText] = useState("");
+  const [isSorting, setIsSorting] = useState(false);
+  const [sortDone, setSortDone] = useState(false);
+  const [candidates, setCandidates] = useState<SortingCandidate[]>([]);
+  const [showPreview, setShowPreview] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
@@ -142,6 +161,14 @@ export default function MainPage() {
         setCalendarEvents(calendarData.events || []);
         setCalendarSource(calendarData.source || "mock");
       }
+
+      // メモを取得 (PC統合ビュー用)
+      const memoRes = await fetch("/api/memo");
+      if (memoRes.ok) {
+        const memoData = await memoRes.json();
+        setSortedText(memoData.sorted || "");
+        setUnsortedText(memoData.unsorted || "");
+      }
     } catch (err) {
       console.error("データ取得エラー:", err);
     } finally {
@@ -155,17 +182,73 @@ export default function MainPage() {
 
   // Supabase Realtimeでデータ変更を購読
   useMainPageRealtime(fetchData);
+  useMemoPageRealtime(fetchData);
+
+  // メモ保存（デバウンス）
+  useEffect(() => {
+    if (loading) return;
+
+    const timer = setTimeout(async () => {
+      try {
+        await fetch("/api/memo", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sorted: sortedText, unsorted: unsortedText }),
+        });
+      } catch (error) {
+        console.error("Failed to save memo:", error);
+      }
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [sortedText, unsortedText, loading]);
 
   const handleFocusClick = (task: Task) => {
-    // Phase 1 では集中モードへの遷移のみ
-    // TODO: 集中モードを実装
-    alert(`「${task.title}」に集中します！\n\n（集中モードは次のフェーズで実装予定）`);
+    setFocusTask(task);
+    setIsFocusModeOpen(true);
+  };
+
+  const handleCloseFocusMode = () => {
+    setIsFocusModeOpen(false);
+    setFocusTask(null);
+  };
+
+  const handleCompleteTask = async (taskId: string) => {
+    const res = await fetch(`/api/tasks/${taskId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "done", completed_at: new Date().toISOString() }),
+    });
+
+    if (!res.ok) {
+      throw new Error("タスク完了に失敗しました");
+    }
+
+    showToast("タスクを完了しました", "success");
+    await fetchData();
+  };
+
+  const handleSetWaiting = async (taskId: string) => {
+    const res = await fetch(`/api/tasks/${taskId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "waiting" }),
+    });
+
+    if (!res.ok) {
+      throw new Error("待ち状態への変更に失敗しました");
+    }
+
+    showToast("待ち中に変更しました", "success");
+    await fetchData();
   };
 
   const [isReproposing, setIsReproposing] = useState(false);
+  const [reproposeDone, setReproposeDone] = useState(false);
 
   const handleRepropose = async () => {
     setIsReproposing(true);
+    setReproposeDone(false);
     try {
       const res = await fetch("/api/internal/calc-today-focus", {
         method: "POST",
@@ -176,11 +259,20 @@ export default function MainPage() {
         throw new Error("再提案に失敗しました");
       }
 
+      // Toast通知を表示
+      showToast("今日の3つを再計算しました", "success");
+
+      // ボタンの状態を更新
+      setReproposeDone(true);
+
       // データを再取得
       await fetchData();
+
+      // 3秒後にボタンを元に戻す
+      setTimeout(() => setReproposeDone(false), 3000);
     } catch (error) {
       console.error("再提案エラー:", error);
-      alert("再提案に失敗しました");
+      showToast("再提案に失敗しました", "warning");
     } finally {
       setIsReproposing(false);
     }
@@ -215,12 +307,99 @@ export default function MainPage() {
     setSelectedWaitingTask(null);
   };
 
+  // メモ整理提案
+  const handleMemoSort = async () => {
+    if (!unsortedText.trim()) {
+      showToast("未整理メモが空です", "warning");
+      return;
+    }
+
+    setIsSorting(true);
+    setSortDone(false);
+    try {
+      const res = await fetch("/api/internal/sort-memo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ unsortedText }),
+      });
+      const data = await res.json();
+
+      showToast("メモを分類しました", "success");
+      setSortDone(true);
+
+      if (data.candidates && data.candidates.length > 0) {
+        setCandidates(data.candidates);
+        setShowPreview(true);
+      } else {
+        showToast("整理対象の項目がありません", "info");
+      }
+
+      setTimeout(() => setSortDone(false), 3000);
+    } catch (error) {
+      console.error("Failed to sort memo:", error);
+      showToast("整理提案に失敗しました", "warning");
+    } finally {
+      setIsSorting(false);
+    }
+  };
+
+  // 候補を適用
+  const handleApplyCandidate = async (candidate: SortingCandidate, action: string) => {
+    try {
+      const res = await fetch("/api/internal/apply-candidate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ candidateId: candidate.id, action }),
+      });
+      const result = await res.json();
+
+      if (result.action === "task") {
+        showToast(`タスク「${candidate.title}」を追加しました`, "success");
+      } else if (result.action === "knowledge") {
+        showToast(`ナレッジ「${candidate.title}」を追加しました`, "success");
+      }
+
+      setCandidates((prev) => prev.filter((c) => c.id !== candidate.id));
+
+      const lines = unsortedText.split("\n");
+      const newLines = lines.filter(
+        (line) => line.trim() !== candidate.title.trim()
+      );
+      setUnsortedText(newLines.join("\n"));
+    } catch (error) {
+      console.error("Failed to apply candidate:", error);
+      showToast("適用に失敗しました", "warning");
+    }
+  };
+
+  // 候補をスキップ
+  const handleSkipCandidate = async (candidate: SortingCandidate) => {
+    try {
+      await fetch("/api/internal/apply-candidate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ candidateId: candidate.id, action: "skip" }),
+      });
+      setCandidates((prev) => prev.filter((c) => c.id !== candidate.id));
+    } catch (error) {
+      console.error("Failed to skip candidate:", error);
+    }
+  };
+
   // 3つのスロットを作成（空の場合は null）
   const focusSlots: (Task | null)[] = [
     tasks.find((t) => t.id === dailyFocus?.task_id_1) || null,
     tasks.find((t) => t.id === dailyFocus?.task_id_2) || null,
     tasks.find((t) => t.id === dailyFocus?.task_id_3) || null,
   ];
+
+  // 現在時刻以降のスケジュールのみ表示（終日イベントは常に表示）
+  const upcomingEvents = calendarEvents.filter((event) => {
+    if (event.isAllDay) return true;
+    const now = new Date();
+    const eventEnd = new Date(event.end);
+    return eventEnd > now;
+  });
 
   if (loading) {
     return (
@@ -236,93 +415,201 @@ export default function MainPage() {
   }
 
   return (
-    <div className="p-4">
-      {/* ヘッダー */}
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-xl font-bold text-text-primary">
-          今やる「3つだけ」
-        </h1>
-        <button
-          onClick={handleRepropose}
-          disabled={isReproposing}
-          className={`btn text-sm px-4 py-2 ${
-            isReproposing
-              ? "bg-surface text-text-secondary"
-              : "bg-gradient-to-r from-terracotta to-mustard text-white"
-          }`}
-        >
-          {isReproposing ? "提案中..." : "AIで再提案"}
-        </button>
-      </div>
+    <div className="flex h-[calc(100vh-56px)] lg:gap-6 lg:p-8">
+      {/* ===== PC版: 左側メモ (74%) / 右側メイン情報 (26%) ===== */}
+      {/* ===== モバイル: 今日の3つのみ表示 ===== */}
 
-      {/* 3枚カード */}
-      <div className="space-y-3 mb-8">
-        {focusSlots.map((task, index) => (
-          <FocusCard
-            key={index}
-            task={task}
-            position={index + 1}
-            onFocusClick={handleFocusClick}
-          />
-        ))}
-      </div>
+      {/* 左側: メモエリア (PCのみ表示、74%) */}
+      <div className="hidden lg:flex lg:w-[74%] flex-col">
+        {/* メモヘッダー */}
+        <div className="flex items-center gap-4 mb-4">
+          <h1 className="text-[28px] font-bold text-text-primary mb-0">メモ</h1>
+          <div className="flex items-center gap-2">
+            <AIButton
+              onClick={handleMemoSort}
+              disabled={isSorting || sortDone || !unsortedText.trim()}
+              size="sm"
+            >
+              {isSorting ? "整理中..." : sortDone ? "整理完了" : "AIで整理提案"}
+            </AIButton>
+            <button
+              onClick={() => setMemoTab("unsorted")}
+              className={`chip ${memoTab === "unsorted" ? "chip-active" : "chip-default"}`}
+            >
+              未整理
+            </button>
+            <button
+              onClick={() => setMemoTab("sorted")}
+              className={`chip ${memoTab === "sorted" ? "chip-active" : "chip-default"}`}
+            >
+              整理済み
+              {sortedText.trim() && (
+                <span className="ml-1 text-xs opacity-70">
+                  ({sortedText.trim().split("\n").filter(line => line.trim()).length})
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
 
-      {/* 待ち中 & スケジュール */}
-      <div className="flex gap-4">
-        {/* 待ち中セクション */}
-        {waitingTasks.length > 0 && (
-          <div className="flex-1">
-            <h2 className="text-sm font-medium text-text-secondary mb-2">
-              待ち中
-            </h2>
-            <div className="space-y-2">
-              {waitingTasks.slice(0, 3).map((task) => (
+        {/* 整理提案プレビュー */}
+        {showPreview && candidates.length > 0 && (
+          <div className="mx-4 mt-4 p-4 bg-cream rounded-lg border border-terracotta/30">
+            <div className="flex justify-between items-center mb-3">
+              <h2 className="font-bold text-text-primary">整理提案</h2>
+              <button
+                onClick={() => setShowPreview(false)}
+                className="text-text-secondary text-sm"
+              >
+                閉じる
+              </button>
+            </div>
+            <div className="space-y-2 max-h-40 overflow-auto">
+              {candidates.map((candidate) => (
                 <div
-                  key={task.id}
-                  onClick={() => handleWaitingTaskClick(task)}
-                  className="card cursor-pointer py-2 px-3"
+                  key={candidate.id}
+                  className="flex items-center justify-between bg-white p-3 rounded border"
                 >
-                  <p className="text-sm text-text-primary line-clamp-1">
-                    {task.title}
-                  </p>
+                  <div className="flex-1">
+                    <span
+                      className={`text-xs px-2 py-0.5 rounded mr-2 ${
+                        candidate.suggested_type === "task"
+                          ? "bg-terracotta/20 text-terracotta"
+                          : "bg-mustard/20 text-mustard"
+                      }`}
+                    >
+                      {candidate.suggested_type === "task" ? "タスク" : "ナレッジ"}
+                    </span>
+                    <span className="text-sm">{candidate.title}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => handleApplyCandidate(candidate, candidate.suggested_type)}
+                      className="text-xs px-2 py-1 bg-terracotta text-white rounded"
+                    >
+                      適用
+                    </button>
+                    <button
+                      onClick={() => handleSkipCandidate(candidate)}
+                      className="text-xs px-2 py-1 bg-gray-300 text-gray-700 rounded"
+                    >
+                      スキップ
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
           </div>
         )}
 
-        {/* 今日のスケジュール */}
-        <div className={waitingTasks.length > 0 ? "flex-1" : "w-full"}>
-          <h2 className="text-sm font-medium text-text-secondary mb-2">
-            今日のスケジュール
-            {calendarSource === "google" && (
-              <span className="ml-1 text-xs text-terracotta">●</span>
-            )}
-          </h2>
-          {calendarEvents.length > 0 ? (
-            <div className="space-y-2">
-              {calendarEvents.slice(0, 3).map((event) => (
-                <div key={event.id} className="card py-2 px-3">
-                  <div className="text-xs text-text-secondary mb-1">
-                    {event.isAllDay
-                      ? "終日"
-                      : new Date(event.start).toLocaleTimeString("ja-JP", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                          hour12: false,
-                        })}
-                  </div>
-                  <p className="text-sm text-text-primary line-clamp-1">
-                    {event.summary}
-                  </p>
-                </div>
-              ))}
-            </div>
+        {/* メモ入力エリア */}
+        <div className="flex-1 p-4">
+          {memoTab === "unsorted" ? (
+            <textarea
+              value={unsortedText}
+              onChange={(e) => setUnsortedText(e.target.value)}
+              placeholder="思いついたことを書き留めましょう..."
+              className="w-full h-full resize-none p-4 rounded-lg border border-divider bg-white focus:border-terracotta focus:outline-none text-base lg:text-lg"
+            />
           ) : (
-            <div className="card py-2 px-3">
-              <p className="text-sm text-text-secondary">予定なし</p>
+            <textarea
+              value={sortedText}
+              onChange={(e) => setSortedText(e.target.value)}
+              placeholder="整理済みのメモ..."
+              className="w-full h-full resize-none p-4 rounded-lg border border-divider bg-white focus:border-terracotta focus:outline-none text-base lg:text-lg"
+            />
+          )}
+        </div>
+      </div>
+
+      {/* 右側: 今日の3つ + 待ち中 + スケジュール (固定幅・PC/モバイル共通) */}
+      <div className="w-full lg:w-[360px] lg:min-w-[360px] lg:flex-shrink-0 p-4 lg:pt-0 lg:pb-8 lg:pl-0 lg:pr-0 overflow-y-auto">
+        {/* 今やる3つだけ */}
+        <div className="mb-6">
+          <div className="flex justify-between items-center mb-3 gap-2">
+            <h3 className="text-2xl font-bold text-text-primary leading-tight whitespace-nowrap">
+              今やる3つだけ
+            </h3>
+            <AIButton
+              onClick={handleRepropose}
+              disabled={isReproposing || reproposeDone}
+              size="sm"
+              className="flex-shrink-0"
+            >
+              {isReproposing ? "提案中..." : reproposeDone ? "更新完了" : "AIで再提案"}
+            </AIButton>
+          </div>
+
+          {/* 3枚カード (コンパクト版) */}
+          <div className="space-y-2">
+            {focusSlots.map((task, index) => (
+              <FocusCard
+                key={index}
+                task={task}
+                position={index + 1}
+                onFocusClick={handleFocusClick}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* 待ち中とスケジュールを横2列 (PC/モバイル共通) */}
+        <div className="flex gap-3">
+          {/* 待ち中セクション */}
+          {waitingTasks.length > 0 && (
+            <div className="flex-1">
+              <h3 className="text-base font-medium text-text-primary mb-2">
+                待ち中
+              </h3>
+              <div className="space-y-2">
+                {waitingTasks.slice(0, 3).map((task) => (
+                  <div
+                    key={task.id}
+                    onClick={() => handleWaitingTaskClick(task)}
+                    className="card cursor-pointer py-3 px-3"
+                  >
+                    <p className="text-sm text-text-primary line-clamp-2">
+                      {task.title}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
+
+          {/* 今日のスケジュール */}
+          <div className="flex-1">
+            <h3 className="text-base font-medium text-text-primary mb-2">
+              スケジュール
+              {calendarSource === "google" && (
+                <span className="ml-2 text-terracotta">●</span>
+              )}
+            </h3>
+            {upcomingEvents.length > 0 ? (
+              <div className="space-y-2">
+                {upcomingEvents.slice(0, 3).map((event) => (
+                  <div key={event.id} className="card py-3 px-3">
+                    <div className="text-xs text-text-secondary mb-1">
+                      {event.isAllDay
+                        ? "終日"
+                        : new Date(event.start).toLocaleTimeString("ja-JP", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: false,
+                          })}
+                    </div>
+                    <p className="text-sm text-text-primary line-clamp-2">
+                      {event.summary}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="card py-3 px-3">
+                <p className="text-sm text-text-secondary">予定なし</p>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -333,6 +620,17 @@ export default function MainPage() {
         onClose={handleCloseDialog}
         onRelease={handleReleaseWaiting}
       />
+
+      {/* 集中モード */}
+      {focusTask && (
+        <FocusMode
+          task={focusTask}
+          isOpen={isFocusModeOpen}
+          onClose={handleCloseFocusMode}
+          onComplete={handleCompleteTask}
+          onWaiting={handleSetWaiting}
+        />
+      )}
     </div>
   );
 }

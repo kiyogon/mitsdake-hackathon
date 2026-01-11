@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/server';
+import { buildNextStepWithHistoryPrompt, TaskForNextStepWithHistory } from '@/lib/ai/prompts';
+import { parseNextStepResponse, AIParseError } from '@/lib/ai/parser';
+import { callGeminiWithFallback } from '@/lib/ai/client';
 
 const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
 
@@ -58,6 +61,15 @@ export async function POST(request: NextRequest) {
       const targetType = action === 'task' ? 'task' : action === 'knowledge' ? 'knowledge' : candidate.suggested_type;
 
       if (targetType === 'task') {
+        // ユーザープロファイルを取得
+        const { data: profile } = await supabase
+          .from('user_profiles')
+          .select('profile_summary')
+          .eq('user_id', DEFAULT_USER_ID)
+          .single();
+
+        const profileSummary = profile?.profile_summary || undefined;
+
         // タスクを作成
         const { data: newTask, error: taskError } = await supabase
           .from('tasks')
@@ -76,7 +88,45 @@ export async function POST(request: NextRequest) {
           throw taskError;
         }
 
-        result = { action: 'task', taskId: newTask.id, task: newTask };
+        // AIで次の一手を生成
+        let generatedNextStep = null;
+        try {
+          const taskForPrompt: TaskForNextStepWithHistory = {
+            id: newTask.id,
+            title: newTask.title,
+            next_step: null,
+            done_definition: null,
+            category: newTask.category,
+            completed_next_steps: [],
+          };
+
+          const prompt = buildNextStepWithHistoryPrompt(taskForPrompt, profileSummary);
+          const aiResponse = await callGeminiWithFallback(prompt);
+          const aiResult = parseNextStepResponse(aiResponse);
+
+          // タスクを更新
+          await supabase
+            .from('tasks')
+            .update({
+              next_step: aiResult.next_step,
+              completion_criteria: aiResult.done_definition,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', newTask.id);
+
+          generatedNextStep = aiResult.next_step;
+          newTask.next_step = aiResult.next_step;
+          newTask.completion_criteria = aiResult.done_definition;
+        } catch (aiError) {
+          if (aiError instanceof AIParseError) {
+            console.error('AI parse error:', aiError.rawResponse);
+          } else {
+            console.error('Failed to generate next step:', aiError);
+          }
+          // エラーでも続行（次の一手なしでタスク作成済み）
+        }
+
+        result = { action: 'task', taskId: newTask.id, task: newTask, generatedNextStep };
       } else {
         // ナレッジを作成
         const { data: newKnowledge, error: knowledgeError } = await supabase

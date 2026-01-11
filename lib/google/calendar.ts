@@ -31,7 +31,9 @@ export async function getCalendarList(
   });
 
   if (!response.ok) {
-    throw new Error(`Calendar list fetch failed: ${response.status}`);
+    const errorText = await response.text();
+    console.error("Calendar list API error:", response.status, errorText);
+    throw new Error(`Calendar list fetch failed: ${response.status} - ${errorText}`);
   }
 
   const data = await response.json();
@@ -78,7 +80,9 @@ export async function getTodayEvents(
   );
 
   if (!response.ok) {
-    throw new Error(`Calendar events fetch failed: ${response.status}`);
+    const errorText = await response.text();
+    console.error("Calendar events API error:", response.status, errorText);
+    throw new Error(`Calendar events fetch failed: ${response.status} - ${errorText}`);
   }
 
   const data = await response.json();

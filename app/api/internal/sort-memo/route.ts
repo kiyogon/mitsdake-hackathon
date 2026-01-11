@@ -83,6 +83,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         candidates: [],
         message: '整理対象の行がありません',
+        usedAI: false,
       });
     }
 
@@ -111,6 +112,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       candidates: savedCandidates,
       message: `${candidates.length}件の候補を生成しました`,
+      usedAI: false, // 現在はルールベース分類を使用（AI非使用）
     });
   } catch (error) {
     console.error('POST /api/internal/sort-memo error:', error);

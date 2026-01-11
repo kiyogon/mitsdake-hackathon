@@ -1,9 +1,50 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { TaskInsert } from "@/types/database";
+import { buildNextStepPrompt, TaskForNextStep } from "@/lib/ai/prompts";
+import { parseNextStepResponse } from "@/lib/ai/parser";
+import { callGeminiWithFallback } from "@/lib/ai/client";
 
 // 単一ユーザー前提のユーザーID
 const DEFAULT_USER_ID = "00000000-0000-0000-0000-000000000001";
+
+/**
+ * バックグラウンドで次の一手を生成してDBに保存
+ * レスポンスを待たずに非同期で実行
+ */
+async function generateNextStepAsync(
+  taskId: string,
+  title: string,
+  category: string
+): Promise<void> {
+  try {
+    const taskForNextStep: TaskForNextStep = {
+      id: taskId,
+      title,
+      next_step: null,
+      done_definition: null,
+      category,
+    };
+
+    const prompt = buildNextStepPrompt(taskForNextStep);
+    const aiResponse = await callGeminiWithFallback(prompt);
+    const result = parseNextStepResponse(aiResponse);
+
+    // タスクを更新
+    await supabaseAdmin
+      .from("tasks")
+      .update({
+        next_step: result.next_step,
+        completion_criteria: result.done_definition,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", taskId);
+
+    console.log(`Generated next_step for task ${taskId}: ${result.next_step}`);
+  } catch (error) {
+    console.error(`Failed to generate next_step for task ${taskId}:`, error);
+  }
+}
 
 /**
  * GET /api/tasks
@@ -68,8 +109,8 @@ export async function POST(request: NextRequest) {
       user_id: DEFAULT_USER_ID,
       title: body.title.trim(),
       status: body.status || "active",
-      category: body.category || "inbox",
-      due_type: body.due_type || "none",
+      category: body.category || "その他",
+      due_type: body.due_type || "someday",
       due_at: body.due_at || null,
       estimate_min: body.estimate_min || null,
       next_step: body.next_step || null,
@@ -98,6 +139,11 @@ export async function POST(request: NextRequest) {
         { error: "タスクの作成に失敗しました" },
         { status: 500 }
       );
+    }
+
+    // next_stepが未設定の場合、AIで自動生成（バックグラウンド）
+    if (!data.next_step) {
+      generateNextStepAsync(data.id, data.title, data.category);
     }
 
     return NextResponse.json({ task: data }, { status: 201 });

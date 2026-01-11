@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>MITSUDAKE Mobile UI Preview</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Rounded+Mplus+1c:wght@400;500;600;700&display=swap');
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      font-family: "Rounded Mplus 1c", "Hiragino Maru Gothic ProN", system-ui, sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      background: #EDE8E0;
+      color: #3D3630;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .phone-frame {
+      width: 375px;
+      height: 100vh;
+      max-height: 812px;
+      margin: 0 auto;
+      background: #FAF8F5;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 0 20px rgba(61, 54, 48, 0.1);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* タブナビ（ロゴ + タブ） */
+    .tab-nav {
+      display: flex;
+      align-items: center;
+      border-bottom: 1px solid #E5DFD6;
+      background: #EDE8E0;
+      flex-shrink: 0;
+      padding: 0 8px;
+    }
+    .nav-logo {
+      height: 36px;
+      width: auto;
+      margin-right: 8px;
+    }
+    .tab-items {
+      display: flex;
+      flex: 1;
+    }
+    .tab-item {
+      flex: 1;
+      padding: 12px 4px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 500;
+      color: #8B7E74;
+      border: none;
+      background: none;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .tab-item.active {
+      color: #C4785C;
+      border-bottom-color: #C4785C;
+    }
+    .tab-item.tab-icon-only {
+      flex: 0.5;
+      font-size: 16px;
+    }
+
+    /* スライダー */
+    .slider {
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+    }
+    .slider-inner {
+      display: flex;
+      height: 100%;
+      transition: transform 0.3s ease;
+    }
+    .screen {
+      flex: 0 0 375px;
+      width: 375px;
+      height: 100%;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    /* ヘッダー */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .header h1 { font-size: 18px; font-weight: 600; color: #3D3630; }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+
+    /* ボタン */
+    .btn {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 16px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      font-family: inherit;
+      transition: filter 0.15s;
+    }
+    .btn:hover { filter: brightness(0.95); }
+    .btn-primary { background: #C4785C; color: #FFFFFF; }
+    .btn-secondary { background: #F5E6DF; color: #C4785C; }
+    .btn-warning { background: #D4A84B; color: #FFFFFF; }
+    .btn-small { padding: 6px 12px; font-size: 12px; }
+    
+    /* AIボタン - PC版と統一したスタイル */
+    .btn-ai {
+      padding: 0;
+      font-size: 11px;
+      background: linear-gradient(to right, #C45C5C, #E07A7A);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 16px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-ai img {
+      width: 30px;
+      height: 30px;
+    }
+    .btn-ai.disabled {
+      background: #B5A99A;
+      cursor: not-allowed;
+      opacity: 0.7;
+    }
+
+    /* 集中するボタン */
+    .btn-focus {
+      padding: 8px 12px;
+      font-size: 12px;
+      line-height: 1.3;
+      white-space: pre;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    /* タスクカード（メイン） */
+    .task-card {
+      background: #F5F1EB;
+      border: 1px solid #E5DFD6;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+    .task-parent-title { font-size: 12px; color: #8B7E74; margin-bottom: 4px; line-height: 1.4; }
+    .task-next-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .task-next-step { font-size: 16px; font-weight: 600; color: #3D3630; line-height: 1.4; flex: 1; }
+    .task-next-label { font-size: 11px; color: #C4785C; margin-bottom: 2px; }
+    .task-meta { font-size: 12px; color: #8B7E74; display: flex; gap: 8px; align-items: center; }
+    .due-label {
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 500;
+      background: #EDE8E0;
+      color: #8B7E74;
+    }
+    .due-label.overdue { background: #F5DFDF; color: #C45C5C; }
+    .due-label.today { background: #F5E6DF; color: #C4785C; }
+
+    /* 待ち＆スケジュール横並び */
+    .bottom-sections {
+      display: flex;
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .bottom-sections.full-width .schedule-section {
+      flex: 1;
+    }
+
+    /* 待ち中セクション */
+    .waiting-section {
+      flex: 1;
+      padding: 12px;
+      background: #EDE8E0;
+      border-radius: 8px;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+    .waiting-header {
+      font-size: 12px;
+      color: #8B7E74;
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+    .waiting-item {
+      font-size: 12px;
+      color: #3D3630;
+      padding: 6px 0;
+      border-bottom: 1px solid #E5DFD6;
+      cursor: pointer;
+      line-height: 1.4;
+    }
+    .waiting-item:last-child { border-bottom: none; }
+    .waiting-item:hover { color: #C4785C; }
+
+    /* スケジュールセクション */
+    .schedule-section {
+      flex: 1;
+      padding: 12px;
+      background: #F5F1EB;
+      border-radius: 8px;
+      border: 1px solid #E5DFD6;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+    .schedule-header {
+      font-size: 12px;
+      color: #8B7E74;
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+    .schedule-item {
+      font-size: 12px;
+      color: #3D3630;
+      padding: 4px 0;
+      line-height: 1.4;
+    }
+    .schedule-time { color: #C4785C; font-weight: 500; }
+
+    /* メモタブ */
+    .memo-tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .memo-tab {
+      padding: 6px 12px;
+      border-radius: 16px;
+      font-size: 12px;
+      background: #EDE8E0;
+      color: #8B7E74;
+      border: none;
+      cursor: pointer;
+    }
+    .memo-tab.active { background: #F5E6DF; color: #C4785C; }
+    .memo-tab .count {
+      background: #C4785C;
+      color: white;
+      padding: 1px 6px;
+      border-radius: 10px;
+      font-size: 10px;
+      margin-left: 4px;
+    }
+
+    .memo-container { height: calc(100% - 100px); }
+    .memo-textarea {
+      width: 100%;
+      height: 100%;
+      border: 1px solid #E5DFD6;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 14px;
+      line-height: 1.6;
+      resize: none;
+      font-family: inherit;
+      background: #FFFFFF;
+      color: #3D3630;
+    }
+    .memo-textarea:focus { outline: none; border-color: #C4785C; }
+
+    /* チップ */
+    .chips {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+    }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      flex-shrink: 0;
+      padding: 6px 12px;
+      border-radius: 16px;
+      font-size: 12px;
+      font-weight: 500;
+      background: #EDE8E0;
+      color: #8B7E74;
+      border: none;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .chip.active { background: #F5E6DF; color: #C4785C; }
+
+    /* タスクリスト */
+    .task-list-item {
+      background: #F5F1EB;
+      border: 1px solid #E5DFD6;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      position: relative;
+    }
+    .task-list-item:hover { border-color: #C4785C; }
+    .task-list-item.done { opacity: 0.5; }
+    .task-list-item.waiting { background: #EDE8E0; }
+    .task-list-title { font-size: 14px; font-weight: 500; color: #3D3630; margin-bottom: 4px; }
+    .task-list-category { font-size: 11px; color: #8B7E74; margin-bottom: 4px; }
+    .task-list-meta { font-size: 12px; color: #8B7E74; margin-bottom: 4px; }
+    .task-list-next { font-size: 12px; color: #C4785C; }
+    .task-list-next span { color: #8B7E74; }
+    .task-status { font-size: 11px; color: #D4A84B; }
+    .swipe-hint {
+      font-size: 11px;
+      color: #B5A99A;
+      text-align: center;
+      margin-top: 16px;
+    }
+
+    /* ナレッジ */
+    .knowledge-card {
+      background: #F5F1EB;
+      border: 1px solid #E5DFD6;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    .knowledge-card:hover { border-color: #C4785C; }
+    .knowledge-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 4px;
+    }
+    .knowledge-title { font-size: 14px; color: #3D3630; flex: 1; }
+    .knowledge-stage {
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 500;
+      margin-left: 8px;
+    }
+    .knowledge-stage.trial { background: #EDE8E0; color: #8B7E74; }
+    .knowledge-stage.proved { background: #D4A84B; color: #FFFFFF; }
+    .knowledge-url { font-size: 12px; color: #C4785C; margin-bottom: 8px; word-break: break-all; }
+    .knowledge-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+    .tag {
+      padding: 2px 8px;
+      background: #EDE8E0;
+      border-radius: 4px;
+      font-size: 11px;
+      color: #8B7E74;
+    }
+
+    /* ステージフィルター */
+    .stage-filter-chips {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .stage-filter-chip {
+      padding: 6px 12px;
+      border-radius: 16px;
+      font-size: 12px;
+      font-weight: 500;
+      background: #EDE8E0;
+      color: #8B7E74;
+      border: none;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .stage-filter-chip.active { background: #F5E6DF; color: #C4785C; }
+    .stage-filter-chip.proved.active { background: #D4A84B; color: #FFFFFF; }
+
+    /* 設定画面 */
+    .settings-section {
+      margin-bottom: 20px;
+    }
+    .settings-section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .settings-section-header h2 {
+      font-size: 16px;
+      font-weight: 600;
+      color: #3D3630;
+    }
+    .settings-description {
+      font-size: 12px;
+      color: #8B7E74;
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .settings-textarea {
+      width: 100%;
+      height: 150px;
+      border: 1px solid #E5DFD6;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 14px;
+      line-height: 1.6;
+      resize: none;
+      font-family: inherit;
+      background: #FFFFFF;
+      color: #3D3630;
+    }
+    .settings-textarea:focus { outline: none; border-color: #C4785C; }
+    .settings-readonly {
+      background: #e5e7eb;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: #6b7280;
+      line-height: 1.6;
+      min-height: 100px;
+    }
+    .settings-divider {
+      border-top: 1px solid #E5DFD6;
+      margin: 24px 0;
+    }
+    .settings-link {
+      display: inline-block;
+      padding: 8px 16px;
+      background: #F5F1EB;
+      border-radius: 8px;
+      font-size: 12px;
+      color: #8B7E74;
+      text-decoration: none;
+      margin-bottom: 16px;
+    }
+
+    /* 集中モード */
+    .focus-mode {
+      display: none;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: #FAF8F5;
+      z-index: 200;
+      padding: 24px;
+      flex-direction: column;
+    }
+    .focus-mode.active { display: flex; }
+    .focus-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .focus-close {
+      background: none;
+      border: none;
+      font-size: 24px;
+      color: #8B7E74;
+      cursor: pointer;
+    }
+    .focus-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+    }
+    .focus-koredake {
+      font-size: 28px;
+      font-weight: 700;
+      color: #C4785C;
+      margin-bottom: 16px;
+    }
+    .focus-next-step {
+      font-size: 32px;
+      font-weight: 600;
+      color: #3D3630;
+      line-height: 1.3;
+      margin-bottom: 16px;
+      padding: 0 8px;
+    }
+    .focus-info {
+      font-size: 13px;
+      color: #8B7E74;
+      margin-bottom: 16px;
+      padding: 12px;
+      background: #F5F1EB;
+      border-radius: 8px;
+      text-align: left;
+      width: 100%;
+    }
+    .focus-info-item { margin-bottom: 4px; }
+    .focus-info-label { color: #B5A99A; }
+    .focus-timer {
+      font-size: 48px;
+      font-weight: 600;
+      color: #C4785C;
+      margin-bottom: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+    .focus-timer.overtime { color: #C45C5C; }
+    .focus-timer-controls {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+    .focus-buttons {
+      display: flex;
+      gap: 12px;
+      width: 100%;
+      margin-top: auto;
+    }
+    .focus-complete-btn {
+      flex: 1;
+      padding: 16px;
+      font-size: 16px;
+      font-weight: 500;
+      background: #C4785C;
+      color: #FFFFFF;
+      border: none;
+      border-radius: 16px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .focus-waiting-btn {
+      flex: 1;
+      padding: 16px;
+      font-size: 16px;
+      font-weight: 500;
+      background: #D4A84B;
+      color: #FFFFFF;
+      border: none;
+      border-radius: 16px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    /* オーバーレイ */
+    .overlay {
+      display: none;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(61, 54, 48, 0.3);
+      z-index: 90;
+    }
+    .overlay.active { display: block; }
+
+    /* ボトムシート */
+    .bottom-sheet {
+      display: none;
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      max-height: 85%;
+      background: #FAF8F5;
+      border-radius: 16px 16px 0 0;
+      box-shadow: 0 -2px 10px rgba(61, 54, 48, 0.08);
+      z-index: 100;
+      overflow-y: auto;
+    }
+    .bottom-sheet.active { display: block; }
+    .bottom-sheet-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px;
+      border-bottom: 1px solid #E5DFD6;
+      position: sticky;
+      top: 0;
+      background: #FAF8F5;
+    }
+    .bottom-sheet-header h2 { font-size: 16px; font-weight: 500; color: #3D3630; }
+    .bottom-sheet-content { padding: 16px; }
+    .close-btn {
+      background: none;
+      border: none;
+      font-size: 20px;
+      cursor: pointer;
+      color: #8B7E74;
+    }
+
+    /* プレビューアイテム */
+    .preview-item {
+      background: #F5F1EB;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .preview-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .preview-title {
+      font-size: 14px;
+      color: #3D3630;
+      line-height: 1.4;
+      flex: 1;
+    }
+    .preview-buttons {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .preview-btn {
+      padding: 4px 8px;
+      font-size: 11px;
+      border-radius: 4px;
+      border: none;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .preview-btn-delete { background: #EDE8E0; color: #8B7E74; }
+    .preview-btn-add { background: #C4785C; color: #FFFFFF; }
+    .type-chips {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .type-chip {
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 12px;
+      border: none;
+      cursor: pointer;
+      background: #EDE8E0;
+      color: #8B7E74;
+      font-family: inherit;
+    }
+    .type-chip.active { background: #F5E6DF; color: #C4785C; }
+    .due-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .due-chip {
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 12px;
+      border: none;
+      cursor: pointer;
+      background: #EDE8E0;
+      color: #8B7E74;
+      font-family: inherit;
+    }
+    .due-chip.active { background: #F5E6DF; color: #C4785C; }
+
+    /* トースト */
+    .toast {
+      display: none;
+      position: absolute;
+      bottom: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #3D3630;
+      color: #FAF8F5;
+      padding: 12px 24px;
+      border-radius: 8px;
+      font-size: 14px;
+      z-index: 300;
+    }
+    .toast.active { display: block; }
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <!-- タブナビ（ロゴ + タブ） -->
+    <nav class="tab-nav">
+      <img src="../../public/icons/mitsdakelogo.png" alt="MITSUDAKE" class="nav-logo">
+      <div class="tab-items">
+        <button class="tab-item active" data-screen="0">メイン</button>
+        <button class="tab-item" data-screen="1">メモ</button>
+        <button class="tab-item" data-screen="2">タスク</button>
+        <button class="tab-item" data-screen="3">ナレッジ</button>
+        <button class="tab-item tab-icon-only" data-screen="4">👤</button>
+      </div>
+    </nav>
+
+    <!-- スライダー（5画面） -->
+    <div class="slider" id="slider">
+      <div class="slider-inner" id="slider-inner">
+        <!-- メイン画面 -->
+        <div class="screen" id="screen-main">
+          <div class="header">
+            <h1>今やる「3つだけ」</h1>
+            <button class="btn btn-ai" id="refresh-btn">
+              <img src="../../public/icons/aicon.png" alt="AI">
+              再提案
+            </button>
+          </div>
+          
+          <!-- 3枚カード -->
+          <div class="task-card">
+            <div class="task-parent-title">会議の議事録を整理する</div>
+            <div class="task-next-row">
+              <div>
+                <div class="task-next-label">次の一手</div>
+                <div class="task-next-step">議事録をMarkdown形式でまとめる</div>
+              </div>
+              <button class="btn btn-primary btn-small btn-focus" onclick="openFocus()">集中
+する</button>
+            </div>
+            <div class="task-meta">
+              <span>30分</span>
+              <span class="due-label today">今日</span>
+            </div>
+          </div>
+
+          <div class="task-card">
+            <div class="task-parent-title">プロジェクトの進捗を確認</div>
+            <div class="task-next-row">
+              <div>
+                <div class="task-next-label">次の一手</div>
+                <div class="task-next-step">進捗レポートを作成する</div>
+              </div>
+              <button class="btn btn-primary btn-small btn-focus" onclick="openFocus()">集中
+する</button>
+            </div>
+            <div class="task-meta">
+              <span>20分</span>
+              <span class="due-label today">今日</span>
+            </div>
+          </div>
+
+          <div class="task-card">
+            <div class="task-parent-title">新しい機能の要件をまとめる</div>
+            <div class="task-next-row">
+              <div>
+                <div class="task-next-label">次の一手</div>
+                <div class="task-next-step">要件定義書の草案を作成</div>
+              </div>
+              <button class="btn btn-primary btn-small btn-focus" onclick="openFocus()">集中
+する</button>
+            </div>
+            <div class="task-meta">
+              <span>45分</span>
+              <span class="due-label">明日</span>
+            </div>
+          </div>
+
+          <!-- 待ち中 & スケジュール -->
+          <div class="bottom-sections">
+            <div class="waiting-section">
+              <div class="waiting-header">待ち中 (2)</div>
+              <div class="waiting-item">承認待ち: 予算申請</div>
+              <div class="waiting-item">返信待ち: クライアントからの質問</div>
+            </div>
+            <div class="schedule-section">
+              <div class="schedule-header">今日のスケジュール <span style="color: #C4785C;">●</span></div>
+              <div class="schedule-item"><span class="schedule-time">10:00</span> チームMTG</div>
+              <div class="schedule-item"><span class="schedule-time">14:00</span> クライアント打合せ</div>
+              <div class="schedule-item"><span class="schedule-time">16:00</span> レビュー</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- メモ画面 -->
+        <div class="screen" id="screen-memo">
+          <div class="header">
+            <h1>メモ</h1>
+            <button class="btn btn-ai" onclick="openPreview()">
+              <img src="../../public/icons/aicon.png" alt="AI">
+              整理提案
+            </button>
+          </div>
+          <div class="memo-tabs">
+            <button class="memo-tab active">未整理</button>
+            <button class="memo-tab">整理済み<span class="count">2</span></button>
+          </div>
+          <div class="memo-container">
+            <textarea class="memo-textarea" placeholder="メモを入力...">USB-Cハブを買う
+A社向けの提案書を準備する
+来週のチームビルディングイベントの企画を考える
+ChatGPTのプロンプトテクニックについて調べる</textarea>
+          </div>
+        </div>
+
+        <!-- タスク画面 -->
+        <div class="screen" id="screen-tasks">
+          <div class="header">
+            <h1>タスク</h1>
+          </div>
+          <div class="chips">
+            <button class="chip active">すべて</button>
+            <button class="chip">仕事</button>
+            <button class="chip">プライベート</button>
+            <button class="chip">その他</button>
+          </div>
+          
+          <div class="task-list-item">
+            <div class="task-list-category">仕事</div>
+            <div class="task-list-title">会議の議事録を整理する</div>
+            <div class="task-list-meta">30分 ・ 今日</div>
+            <div class="task-list-next"><span>次の一手:</span> 議事録をMarkdown形式でまとめる</div>
+          </div>
+          <div class="task-list-item">
+            <div class="task-list-category">仕事</div>
+            <div class="task-list-title">プロジェクトの進捗を確認</div>
+            <div class="task-list-meta">20分 ・ 今日</div>
+            <div class="task-list-next"><span>次の一手:</span> 進捗レポートを作成する</div>
+          </div>
+          <div class="task-list-item waiting">
+            <div class="task-list-category">仕事</div>
+            <div class="task-list-title">経費精算用に領収書をまとめる</div>
+            <div class="task-list-meta">10分 ・ 今週 <span class="task-status">（待ち）</span></div>
+          </div>
+          <div class="task-list-item">
+            <div class="task-list-category">プライベート</div>
+            <div class="task-list-title">週末の予定を家族と相談</div>
+            <div class="task-list-meta">15分 ・ いつか</div>
+          </div>
+          
+          <p class="swipe-hint">← 左スワイプ: 完了 / 右スワイプ: 削除 →</p>
+        </div>
+
+        <!-- ナレッジ画面 -->
+        <div class="screen" id="screen-knowledge">
+          <div class="header">
+            <h1>ナレッジ</h1>
+            <div class="header-actions">
+              <a href="#" style="color: #C4785C; font-size: 12px; text-decoration: underline;">タグ管理</a>
+              <a href="#" style="color: #C4785C; font-size: 12px; text-decoration: underline;">＋ 新規</a>
+            </div>
+          </div>
+          <div class="stage-filter-chips">
+            <button class="stage-filter-chip">すべて</button>
+            <button class="stage-filter-chip">お試し</button>
+            <button class="stage-filter-chip proved active">実証済み</button>
+          </div>
+          <div class="chips">
+            <button class="chip active">すべて</button>
+            <button class="chip">コーディング</button>
+            <button class="chip">プロンプト</button>
+            <button class="chip">その他</button>
+          </div>
+          
+          <div class="knowledge-card">
+            <div class="knowledge-header">
+              <div class="knowledge-title">朝イチで重いタスクをやると集中できる</div>
+              <span class="knowledge-stage proved">実証済み</span>
+            </div>
+            <div class="knowledge-tags">
+              <span class="tag">コーディング</span>
+              <span class="tag">その他AI</span>
+            </div>
+          </div>
+          <div class="knowledge-card">
+            <div class="knowledge-header">
+              <div class="knowledge-title">週次レビューは金曜15時が最適</div>
+              <span class="knowledge-stage trial">お試し</span>
+            </div>
+            <div class="knowledge-tags">
+              <span class="tag">その他</span>
+            </div>
+          </div>
+          <div class="knowledge-card">
+            <div class="knowledge-header">
+              <div class="knowledge-title">(Twitter投稿)</div>
+              <span class="knowledge-stage trial">お試し</span>
+            </div>
+            <div class="knowledge-url">https://twitter.com/example/status/123</div>
+            <div class="knowledge-tags">
+              <span class="tag">プロンプト</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 設定画面 -->
+        <div class="screen" id="screen-settings">
+          <div class="header">
+            <h1>設定</h1>
+          </div>
+          
+          <div class="settings-link">Googleカレンダー連携</div>
+          
+          <div class="settings-section">
+            <div class="settings-section-header">
+              <h2>プロフィール</h2>
+              <button class="btn btn-ai">
+                <img src="../../public/icons/aicon.png" alt="AI">
+                AIで整理
+              </button>
+            </div>
+            <p class="settings-description">職種、会社、経験プロジェクト、役割、得意な領域、趣味などを入力してください。AIがタスク評価の参考にします。</p>
+            <textarea class="settings-textarea" placeholder="例: Webエンジニア、スタートアップ勤務...">Webエンジニア、スタートアップ勤務
+新規プロダクト開発担当
+TypeScript、React、Next.jsを使用</textarea>
+          </div>
+
+          <div class="settings-section">
+            <h2 style="font-size: 16px; font-weight: 600; margin-bottom: 12px;">AI整理済みプロフィール</h2>
+            <div class="settings-readonly">
+              Webエンジニア（フロントエンド・バックエンド）<br>
+              スタートアップでの新規プロダクト開発経験<br>
+              技術スタック: TypeScript, React, Next.js
+            </div>
+          </div>
+
+          <div class="settings-divider"></div>
+          <button class="btn btn-secondary" style="width: 100%; color: #C45C5C;">データリセット</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- オーバーレイ -->
+    <div class="overlay" id="overlay" onclick="closeAllSheets()"></div>
+
+    <!-- AIで整理提案プレビュー -->
+    <div class="bottom-sheet" id="preview-sheet">
+      <div class="bottom-sheet-header">
+        <h2>AIで整理提案</h2>
+        <button class="close-btn" onclick="closePreview()">×</button>
+      </div>
+      <div class="bottom-sheet-content">
+        <div class="preview-item">
+          <div class="preview-row">
+            <div class="preview-title">USB-Cハブを買う</div>
+            <div class="preview-buttons">
+              <button class="preview-btn preview-btn-delete">削除</button>
+              <button class="preview-btn preview-btn-add">追加</button>
+            </div>
+          </div>
+          <div class="type-chips">
+            <button class="type-chip active">タスク</button>
+            <button class="type-chip">ナレッジ</button>
+          </div>
+          <div class="due-chips">
+            <button class="due-chip active">今日</button>
+            <button class="due-chip">明日</button>
+            <button class="due-chip">今週</button>
+            <button class="due-chip">いつか</button>
+          </div>
+        </div>
+        <div class="preview-item">
+          <div class="preview-row">
+            <div class="preview-title">ChatGPTのプロンプトテクニックについて調べる</div>
+            <div class="preview-buttons">
+              <button class="preview-btn preview-btn-delete">削除</button>
+              <button class="preview-btn preview-btn-add">追加</button>
+            </div>
+          </div>
+          <div class="type-chips">
+            <button class="type-chip">タスク</button>
+            <button class="type-chip active">ナレッジ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 集中モード -->
+    <div class="focus-mode" id="focus-mode">
+      <div class="focus-header">
+        <button class="focus-close" onclick="closeFocus()">×</button>
+        <div></div>
+      </div>
+      <div class="focus-content">
+        <div class="focus-koredake">これだけやれ</div>
+        <div class="focus-next-step">議事録をMarkdown形式でまとめる</div>
+        <div class="focus-info">
+          <div class="focus-info-item"><span class="focus-info-label">予想時間:</span> 30分</div>
+          <div class="focus-info-item"><span class="focus-info-label">〆切:</span> 今日</div>
+          <div class="focus-info-item"><span class="focus-info-label">完了条件:</span> 議事録をMarkdown形式で整理し、チームに共有する</div>
+        </div>
+        <div class="focus-timer">30:00</div>
+        <div class="focus-timer-controls">
+          <button class="btn btn-secondary btn-small">一時停止</button>
+        </div>
+      </div>
+      <div class="focus-buttons">
+        <button class="focus-complete-btn" onclick="closeFocus()">完了した</button>
+        <button class="focus-waiting-btn" onclick="closeFocus()">待ち</button>
+      </div>
+    </div>
+
+    <!-- トースト -->
+    <div class="toast" id="toast">
+      <span id="toast-message"></span>
+    </div>
+  </div>
+
+  <script>
+    // 画面遷移
+    let currentScreen = 0;
+    const totalScreens = 5;
+    const sliderInner = document.getElementById('slider-inner');
+
+    function goToScreen(index) {
+      currentScreen = index;
+      sliderInner.style.transform = `translateX(-${index * 375}px)`;
+      document.querySelectorAll('.tab-item').forEach((tab, i) => {
+        tab.classList.toggle('active', i === index);
+      });
+    }
+
+    document.querySelectorAll('.tab-item').forEach(tab => {
+      tab.addEventListener('click', () => {
+        goToScreen(parseInt(tab.dataset.screen));
+      });
+    });
+
+    // 集中モード
+    function openFocus() {
+      document.getElementById('focus-mode').classList.add('active');
+    }
+
+    function closeFocus() {
+      document.getElementById('focus-mode').classList.remove('active');
+    }
+
+    // プレビュー
+    function openPreview() {
+      document.getElementById('preview-sheet').classList.add('active');
+      document.getElementById('overlay').classList.add('active');
+    }
+
+    function closePreview() {
+      document.getElementById('preview-sheet').classList.remove('active');
+      document.getElementById('overlay').classList.remove('active');
+    }
+
+    function closeAllSheets() {
+      closePreview();
+    }
+
+    // トースト
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-message').textContent = message;
+      toast.classList.add('active');
+      setTimeout(() => toast.classList.remove('active'), 2000);
+    }
+  </script>
+</body>
+</html>

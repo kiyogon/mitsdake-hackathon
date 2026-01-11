@@ -1,54 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
+import { supabaseAdmin } from "@/lib/supabase/server";
 import {
   getTodayEventsFromMultipleCalendars,
   getCalendarList,
 } from "@/lib/google/calendar";
+import { getValidAccessToken } from "@/lib/google/token";
+
+// 単一ユーザー前提のユーザーID
+const DEFAULT_USER_ID = "00000000-0000-0000-0000-000000000001";
 
 export async function GET(request: NextRequest) {
   try {
-    const cookieStore = await cookies();
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return cookieStore.getAll();
-          },
-          setAll(cookiesToSet) {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options);
-            });
-          },
-        },
-      }
-    );
+    // 有効なアクセストークンを取得（必要に応じてリフレッシュ）
+    const accessToken = await getValidAccessToken();
 
-    // セッション取得
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    if (!session?.provider_token) {
-      // 未認証またはトークンなしの場合はモックデータを返す
+    if (!accessToken) {
+      console.log("No valid Google access token available, using mock data");
+      // トークンなしの場合はモックデータを返す
       return NextResponse.json({
         events: getMockEvents(),
         source: "mock",
+        reason: "no_token",
       });
     }
-
-    const accessToken = session.provider_token;
 
     // カレンダーIDをクエリパラメータから取得（デフォルトはprimary）
     const calendarIds =
       request.nextUrl.searchParams.get("calendars")?.split(",") || ["primary"];
 
+    console.log("Fetching calendar events with valid token");
+
     const events = await getTodayEventsFromMultipleCalendars(
       accessToken,
       calendarIds
     );
+
+    console.log(`Fetched ${events.length} events from Google Calendar`);
 
     return NextResponse.json({
       events: events.map((e) => ({
@@ -74,36 +61,17 @@ export async function GET(request: NextRequest) {
 // カレンダー一覧取得
 export async function POST() {
   try {
-    const cookieStore = await cookies();
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        cookies: {
-          getAll() {
-            return cookieStore.getAll();
-          },
-          setAll(cookiesToSet) {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options);
-            });
-          },
-        },
-      }
-    );
+    // 有効なアクセストークンを取得（必要に応じてリフレッシュ）
+    const accessToken = await getValidAccessToken();
 
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    if (!session?.provider_token) {
+    if (!accessToken) {
       return NextResponse.json(
         { error: "Not authenticated" },
         { status: 401 }
       );
     }
 
-    const calendars = await getCalendarList(session.provider_token);
+    const calendars = await getCalendarList(accessToken);
 
     return NextResponse.json({ calendars });
   } catch (error) {

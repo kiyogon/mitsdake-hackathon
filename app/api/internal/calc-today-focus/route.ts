@@ -2,19 +2,32 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/server';
 import { selectTodayTasks, TaskWithScore as ScoreInput } from '@/lib/utils/todayScore';
 import { todayString, nowTokyo } from '@/lib/utils/date';
-import { Task } from '@/types/database';
+import { Task, CompletedNextStep, Json } from '@/types/database';
+import { buildNextStepWithHistoryPrompt, TaskForNextStepWithHistory } from '@/lib/ai/prompts';
+import { parseNextStepResponse, AIParseError } from '@/lib/ai/parser';
+import { callGeminiWithFallback } from '@/lib/ai/client';
 
 const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
 
 /**
  * POST: 今やる3つを再計算
  * タスクのスコアを計算し、上位3つをdaily_focusに保存
+ * 選択されたタスクの次の一手を履歴考慮で生成
  */
 export async function POST() {
   try {
     const supabase = supabaseAdmin;
     const today = todayString();
     const now = nowTokyo();
+
+    // ユーザープロファイルを取得
+    const { data: profile } = await supabase
+      .from('user_profiles')
+      .select('profile_summary')
+      .eq('user_id', DEFAULT_USER_ID)
+      .single();
+
+    const profileSummary = profile?.profile_summary || undefined;
 
     // アクティブなタスクとスコアを取得
     const { data: tasks, error: fetchError } = await supabase
@@ -102,6 +115,72 @@ export async function POST() {
         );
     }
 
+    // 選択された3つのタスクに対して次の一手を生成
+    const generatedNextSteps: { taskId: string; nextStep: string }[] = [];
+
+    for (const st of selectedTasks.slice(0, 3)) {
+      const task = st.task;
+
+      // 現在のnext_stepがあれば履歴に移動
+      const currentCompletedSteps = (task.completed_next_steps as CompletedNextStep[] | null) || [];
+      let newCompletedSteps = [...currentCompletedSteps];
+
+      if (task.next_step) {
+        newCompletedSteps.push({
+          step: task.next_step,
+          completed_at: new Date().toISOString(),
+        });
+      }
+
+      // AIで新しい次の一手を生成
+      try {
+        const taskForPrompt: TaskForNextStepWithHistory = {
+          id: task.id,
+          title: task.title,
+          next_step: null,
+          done_definition: task.completion_criteria,
+          category: task.category,
+          completed_next_steps: newCompletedSteps,
+        };
+
+        const prompt = buildNextStepWithHistoryPrompt(taskForPrompt, profileSummary);
+        const aiResponse = await callGeminiWithFallback(prompt);
+        const result = parseNextStepResponse(aiResponse);
+
+        // タスクを更新（次の一手と履歴）
+        await supabase
+          .from('tasks')
+          .update({
+            next_step: result.next_step,
+            completion_criteria: result.done_definition,
+            completed_next_steps: newCompletedSteps as unknown as Json,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', task.id);
+
+        generatedNextSteps.push({
+          taskId: task.id,
+          nextStep: result.next_step,
+        });
+      } catch (error) {
+        if (error instanceof AIParseError) {
+          console.error(`AI parse error for task ${task.id}:`, error.rawResponse);
+        } else {
+          console.error(`Failed to generate next step for task ${task.id}:`, error);
+        }
+        // エラーの場合は履歴だけ更新
+        if (task.next_step) {
+          await supabase
+            .from('tasks')
+            .update({
+              completed_next_steps: newCompletedSteps as unknown as Json,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', task.id);
+        }
+      }
+    }
+
     return NextResponse.json({
       message: '今やる3つを更新しました',
       date: today,
@@ -109,7 +188,9 @@ export async function POST() {
         id: st.task.id,
         title: st.task.title,
         score: Math.round(st.score * 100) / 100,
+        nextStep: generatedNextSteps.find((g) => g.taskId === st.task.id)?.nextStep,
       })),
+      generatedNextSteps: generatedNextSteps.length,
     });
   } catch (error) {
     console.error('POST /api/internal/calc-today-focus error:', error);

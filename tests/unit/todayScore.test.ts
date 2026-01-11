@@ -26,6 +26,7 @@ function createTask(overrides: Partial<Task> = {}): Task {
     estimate_min: null,
     next_step: null,
     completion_criteria: null,
+    completed_next_steps: [],
     last_touched_at: null,
     completed_at: null,
     priority_score: null,

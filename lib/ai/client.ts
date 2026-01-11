@@ -132,57 +132,6 @@ export async function callGemini(
   throw lastError || new GeminiAPIError('Unknown error after retries');
 }
 
-/**
- * モック実装（テスト・開発用）
- * 環境変数が未設定の場合やテスト時に使用
- */
-export async function callGeminiMock(prompt: string): Promise<string> {
-  // プロンプトの内容に基づいてモックレスポンスを生成
-  if (prompt.includes('タスクを評価')) {
-    return JSON.stringify({
-      evaluations: [
-        {
-          task_id: 'mock-task-1',
-          impact_score: 4,
-          urgency_score: 3,
-          reason: 'モックレスポンス',
-        },
-      ],
-    });
-  }
-
-  if (prompt.includes('次の一手')) {
-    return JSON.stringify({
-      next_step: 'モック次の一手',
-      done_definition: 'モック完了条件',
-    });
-  }
-
-  if (prompt.includes('メモを分析') || prompt.includes('分類')) {
-    return JSON.stringify({
-      candidates: [
-        {
-          title: 'モックタスク',
-          kind: 'task',
-          due_type: 'someday',
-          reason: 'モックレスポンス',
-        },
-      ],
-    });
-  }
-
-  if (prompt.includes('プロファイル') || prompt.includes('要約')) {
-    return JSON.stringify({
-      summary: 'モックプロファイル要約',
-      interests: ['興味1', '興味2'],
-      work_style: 'モック作業スタイル',
-    });
-  }
-
-  // デフォルトのモックレスポンス
-  return JSON.stringify({ message: 'mock response' });
-}
-
 // ==================== ユーティリティ ====================
 
 function sleep(ms: number): Promise<void> {
@@ -190,7 +139,8 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Gemini APIを呼び出す（環境に応じてモックを使用）
+ * Gemini APIを呼び出す
+ * GEMINI_API_KEYが未設定の場合はエラーをスロー
  */
 export async function callGeminiWithFallback(
   prompt: string,
@@ -199,14 +149,8 @@ export async function callGeminiWithFallback(
   const apiKey = config?.apiKey || process.env.GEMINI_API_KEY;
 
   if (!apiKey) {
-    console.warn('GEMINI_API_KEY not set, using mock response');
-    return callGeminiMock(prompt);
+    throw new GeminiAPIError('GEMINI_API_KEY is not configured. Please set it in .env.local');
   }
 
-  try {
-    return await callGemini(prompt, { ...config, apiKey });
-  } catch (error) {
-    console.error('Gemini API error, falling back to mock:', error);
-    return callGeminiMock(prompt);
-  }
+  return await callGemini(prompt, { ...config, apiKey });
 }

@@ -86,23 +86,23 @@ export default function TasksPage() {
   }
 
   return (
-    <div className="p-4">
-      {/* ヘッダー */}
-      <h1 className="text-xl font-bold text-text-primary mb-4">タスク</h1>
-
-      {/* カテゴリフィルター */}
-      <div className="flex gap-2 overflow-x-auto pb-4 -mx-4 px-4 mb-2">
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            onClick={() => setCategoryFilter(cat)}
-            className={`chip whitespace-nowrap ${
-              categoryFilter === cat ? "chip-active" : "chip-default"
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
+    <div className="p-4 lg:p-8">
+      {/* ヘッダー + カテゴリフィルター */}
+      <div className="flex items-center gap-4 mb-4 lg:mb-6 flex-wrap">
+        <h1 className="text-xl lg:text-[28px] font-bold text-text-primary">タスク</h1>
+        <div className="flex gap-2 overflow-x-auto lg:overflow-visible">
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              onClick={() => setCategoryFilter(cat)}
+              className={`chip whitespace-nowrap ${
+                categoryFilter === cat ? "chip-active" : "chip-default"
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* タスクリスト */}

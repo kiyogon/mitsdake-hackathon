@@ -199,7 +199,7 @@ describe('buildProfileSummaryPrompt', () => {
 
     const prompt = buildProfileSummaryPrompt(memoText, profileData);
 
-    expect(prompt).toContain('パーソナルアシスタント');
+    expect(prompt).toContain('タスク管理の専門家');
     expect(prompt).toContain('最近はAIに興味がある');
     expect(prompt).toContain('完了タスク数: 50件');
     expect(prompt).toContain('平均完了時間: 45分');

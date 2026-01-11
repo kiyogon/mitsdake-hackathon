@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useMemoPageRealtime } from "@/lib/hooks/useRealtimeSync";
+import { useToast } from "@/components/ui/Toast";
 
 interface SortingCandidate {
   id: string;
@@ -13,11 +14,13 @@ interface SortingCandidate {
 }
 
 export default function MemoPage() {
+  const { showToast } = useToast();
   const [tab, setTab] = useState<"sorted" | "unsorted">("unsorted");
   const [sortedText, setSortedText] = useState("");
   const [unsortedText, setUnsortedText] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSorting, setIsSorting] = useState(false);
+  const [sortDone, setSortDone] = useState(false);
   const [candidates, setCandidates] = useState<SortingCandidate[]>([]);
   const [showPreview, setShowPreview] = useState(false);
 
@@ -64,11 +67,12 @@ export default function MemoPage() {
   // AI整理提案
   const handleSort = async () => {
     if (!unsortedText.trim()) {
-      alert("未整理メモが空です");
+      showToast("未整理メモが空です", "warning");
       return;
     }
 
     setIsSorting(true);
+    setSortDone(false);
     try {
       const res = await fetch("/api/internal/sort-memo", {
         method: "POST",
@@ -77,15 +81,24 @@ export default function MemoPage() {
       });
       const data = await res.json();
 
+      // Toast通知を表示
+      showToast("メモを分類しました", "success");
+
+      // ボタンの状態を更新
+      setSortDone(true);
+
       if (data.candidates && data.candidates.length > 0) {
         setCandidates(data.candidates);
         setShowPreview(true);
       } else {
-        alert("整理対象の項目がありません");
+        showToast("整理対象の項目がありません", "info");
       }
+
+      // 3秒後にボタンを元に戻す
+      setTimeout(() => setSortDone(false), 3000);
     } catch (error) {
       console.error("Failed to sort memo:", error);
-      alert("整理提案に失敗しました");
+      showToast("整理提案に失敗しました", "warning");
     } finally {
       setIsSorting(false);
     }
@@ -138,23 +151,29 @@ export default function MemoPage() {
 
   if (isLoading) {
     return (
-      <div className="p-4 flex items-center justify-center h-[calc(100vh-48px)]">
+      <div className="p-4 flex items-center justify-center h-[calc(100vh-56px)]">
         <p className="text-text-secondary">読み込み中...</p>
       </div>
     );
   }
 
   return (
-    <div className="p-4 h-[calc(100vh-48px)] flex flex-col">
+    <div className="p-4 lg:p-8 h-[calc(100vh-56px)] flex flex-col">
       {/* ヘッダー */}
-      <div className="flex justify-between items-center mb-4">
-        <h1 className="text-xl font-bold text-text-primary">メモ</h1>
+      <div className="flex justify-between items-center mb-4 lg:mb-6">
+        <h1 className="text-2xl lg:text-[28px] font-bold text-text-primary">メモ</h1>
         <button
           onClick={handleSort}
-          disabled={isSorting || !unsortedText.trim()}
-          className="btn bg-gradient-to-r from-terracotta to-mustard text-white text-sm px-4 py-2 disabled:opacity-50"
+          disabled={isSorting || sortDone || !unsortedText.trim()}
+          className={`btn text-sm lg:text-base px-4 py-2 disabled:opacity-50 ${
+            isSorting
+              ? "bg-surface text-text-secondary"
+              : sortDone
+              ? "bg-olive text-white"
+              : "bg-gradient-to-r from-terracotta to-mustard text-white"
+          }`}
         >
-          {isSorting ? "整理中..." : "AIで整理提案"}
+          {isSorting ? "整理中..." : sortDone ? "整理完了" : "AIで整理提案"}
         </button>
       </div>
 
@@ -171,6 +190,11 @@ export default function MemoPage() {
           className={`chip ${tab === "sorted" ? "chip-active" : "chip-default"}`}
         >
           整理済み
+          {sortedText.trim() && (
+            <span className="ml-1 text-xs opacity-70">
+              ({sortedText.trim().split("\n").filter(line => line.trim()).length})
+            </span>
+          )}
         </button>
       </div>
 
@@ -230,14 +254,14 @@ export default function MemoPage() {
           value={unsortedText}
           onChange={(e) => setUnsortedText(e.target.value)}
           placeholder="思いついたことを書き留めましょう..."
-          className="flex-1 resize-none p-3 rounded border border-gray-200 focus:border-terracotta focus:outline-none"
+          className="flex-1 resize-none p-4 rounded border border-divider bg-white text-base focus:border-terracotta focus:outline-none"
         />
       ) : (
         <textarea
           value={sortedText}
           onChange={(e) => setSortedText(e.target.value)}
           placeholder="整理済みのメモ..."
-          className="flex-1 resize-none p-3 rounded border border-gray-200 focus:border-terracotta focus:outline-none"
+          className="flex-1 resize-none p-4 rounded border border-divider bg-white text-base focus:border-terracotta focus:outline-none"
         />
       )}
     </div>

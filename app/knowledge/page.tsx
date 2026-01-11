@@ -165,50 +165,47 @@ export default function KnowledgePage() {
 
   if (isLoading) {
     return (
-      <div className="p-4 flex items-center justify-center h-[calc(100vh-48px)]">
+      <div className="p-4 flex items-center justify-center h-[calc(100vh-56px)]">
         <p className="text-text-secondary">読み込み中...</p>
       </div>
     );
   }
 
   return (
-    <div className="p-4">
-      {/* ヘッダー */}
-      <div className="flex justify-between items-center mb-4">
-        <h1 className="text-xl font-bold text-text-primary">ナレッジ</h1>
-        <div className="flex gap-2">
-          <button
-            onClick={() => setShowTagManager(true)}
-            className="chip chip-default text-sm"
-          >
-            タグ管理
-          </button>
-          <button
-            onClick={() => setShowNewForm(true)}
-            className="chip chip-active text-sm"
-          >
-            新規
-          </button>
+    <div className="p-4 lg:p-8">
+      {/* ヘッダー + アクション + ステージフィルター */}
+      <div className="flex items-center gap-4 mb-4 lg:mb-6 flex-wrap">
+        <h1 className="text-xl lg:text-[28px] font-bold text-text-primary">ナレッジ</h1>
+        <button
+          onClick={() => setShowTagManager(true)}
+          className="text-terracotta underline text-sm lg:text-base hover:opacity-80"
+        >
+          タグ管理
+        </button>
+        <button
+          onClick={() => setShowNewForm(true)}
+          className="text-terracotta underline text-sm lg:text-base hover:opacity-80"
+        >
+          ＋ 新規
+        </button>
+        <span className="text-text-secondary hidden lg:inline">|</span>
+        <div className="flex gap-2 overflow-x-auto lg:overflow-visible">
+          {stages.map((stage) => (
+            <button
+              key={stage.value}
+              onClick={() => setStageFilter(stage.value)}
+              className={`chip whitespace-nowrap ${
+                stageFilter === stage.value
+                  ? stage.value === "proved"
+                    ? "bg-mustard text-white"
+                    : "chip-active"
+                  : "chip-default"
+              }`}
+            >
+              {stage.label}
+            </button>
+          ))}
         </div>
-      </div>
-
-      {/* ステージフィルター */}
-      <div className="flex gap-2 overflow-x-auto pb-4 -mx-4 px-4 mb-2">
-        {stages.map((stage) => (
-          <button
-            key={stage.value}
-            onClick={() => setStageFilter(stage.value)}
-            className={`chip whitespace-nowrap ${
-              stageFilter === stage.value
-                ? stage.value === "proved"
-                  ? "bg-mustard text-white"
-                  : "chip-active"
-                : "chip-default"
-            }`}
-          >
-            {stage.label}
-          </button>
-        ))}
       </div>
 
       {/* 新規追加フォーム */}

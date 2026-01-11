@@ -220,6 +220,7 @@ export type Database = {
         Row: {
           category: string
           completed_at: string | null
+          completed_next_steps: Json
           completion_criteria: string | null
           created_at: string
           due_at: string | null
@@ -237,6 +238,7 @@ export type Database = {
         Insert: {
           category?: string
           completed_at?: string | null
+          completed_next_steps?: Json
           completion_criteria?: string | null
           created_at?: string
           due_at?: string | null
@@ -254,6 +256,7 @@ export type Database = {
         Update: {
           category?: string
           completed_at?: string | null
+          completed_next_steps?: Json
           completion_criteria?: string | null
           created_at?: string
           due_at?: string | null
@@ -328,6 +331,9 @@ export type Database = {
         Row: {
           created_at: string
           google_account_id: string | null
+          google_access_token: string | null
+          google_refresh_token: string | null
+          google_token_expires_at: string | null
           id: string
           name: string
           settings: Json | null
@@ -336,6 +342,9 @@ export type Database = {
         Insert: {
           created_at?: string
           google_account_id?: string | null
+          google_access_token?: string | null
+          google_refresh_token?: string | null
+          google_token_expires_at?: string | null
           id?: string
           name?: string
           settings?: Json | null
@@ -344,6 +353,9 @@ export type Database = {
         Update: {
           created_at?: string
           google_account_id?: string | null
+          google_access_token?: string | null
+          google_refresh_token?: string | null
+          google_token_expires_at?: string | null
           id?: string
           name?: string
           settings?: Json | null
@@ -385,3 +397,9 @@ export type User = Tables<"users">
 export type KnowledgeItem = Tables<"knowledge_items">
 export type Memo = Tables<"memos">
 export type Tag = Tables<"tags">
+
+// 完了した次の一手の型
+export interface CompletedNextStep {
+  step: string
+  completed_at: string
+}
