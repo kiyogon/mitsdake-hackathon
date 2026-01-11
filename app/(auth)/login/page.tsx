@@ -80,17 +80,51 @@ function LoginContent() {
   }
 
   return (
-    <div className="card p-8 w-full max-w-sm">
-      {/* ロゴ */}
-      <div className="text-center mb-6">
-        <img
-          src="/icons/mitsdakelogo.png"
-          alt="MITSDAKE"
-          className="h-20 mx-auto mb-2"
-        />
-        <h1 className="text-xl font-bold text-text-primary mb-1">MITSDAKE</h1>
-        <p className="text-text-secondary text-sm">今日やる3つだけ</p>
-      </div>
+    <div className="w-full max-w-md">
+      {/* アプリ紹介セクション */}
+      <div className="card p-8 mb-4">
+        <div className="text-center mb-6">
+          <img
+            src="/icons/mitsdakelogo.png"
+            alt="MITSDAKE"
+            className="h-20 mx-auto mb-2"
+          />
+          <h1 className="text-xl font-bold text-text-primary mb-1">MITSDAKE</h1>
+          <p className="text-text-secondary text-sm">今日やる3つだけ</p>
+        </div>
+
+        {/* アプリの説明 */}
+        <div className="mb-6">
+          <p className="text-text-primary text-sm text-center mb-4">
+            GTDベースのタスク管理アプリ。
+            <br />
+            毎日3つのタスクに集中して、生産性を高めます。
+          </p>
+
+          <div className="space-y-3 text-sm">
+            <div className="flex items-start gap-3">
+              <span className="text-terracotta text-lg">1</span>
+              <div>
+                <p className="font-medium text-text-primary">AIが今日の3タスクを選定</p>
+                <p className="text-text-secondary text-xs">緊急度・重要度・工数から最適なタスクを自動選択</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <span className="text-terracotta text-lg">2</span>
+              <div>
+                <p className="font-medium text-text-primary">メモから自動でタスク化</p>
+                <p className="text-text-secondary text-xs">思いついたことをメモ→AIがタスクとナレッジに分類</p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <span className="text-terracotta text-lg">3</span>
+              <div>
+                <p className="font-medium text-text-primary">Googleカレンダー連携</p>
+                <p className="text-text-secondary text-xs">予定を考慮してタスクをスケジューリング</p>
+              </div>
+            </div>
+          </div>
+        </div>
 
       {/* エラーメッセージ */}
       {error === "in_app_browser" && (
@@ -176,6 +210,7 @@ function LoginContent() {
         >
           利用規約
         </a>
+      </div>
       </div>
     </div>
   );
