@@ -10,7 +10,7 @@ depends_on:
 
 ## 概要
 
-MITSUDAKEの実装を3フェーズに分けて段階的に進める。各フェーズは独立してデプロイ可能な単位とし、**テストを組み込んだ開発サイクル**で品質を担保する。
+MITSDAKEの実装を3フェーズに分けて段階的に進める。各フェーズは独立してデプロイ可能な単位とし、**テストを組み込んだ開発サイクル**で品質を担保する。
 
 ### 開発サイクル
 
@@ -46,7 +46,7 @@ SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 **Personal Access Token 取得手順** (👤):
 1. https://supabase.com/dashboard/account/tokens にアクセス
 2. 「Generate new token」をクリック
-3. トークン名: `mitsudake-mcp`
+3. トークン名: `mitsdake-mcp`
 4. 発行されたトークンをメモ
 
 ### 0.2 Supabase MCP セットアップ ✅
@@ -101,7 +101,7 @@ claude mcp add playwright npx '@playwright/mcp@0.0.46'
 |---|--------|--------|---------|
 | 0.5.1 | `npm install` | 🤖 | 依存関係インストール |
 | 0.5.2 | `next.config.ts` 作成 | 🤖 | 設定ファイル作成 |
-| 0.5.3 | `tailwind.config.ts` 作成 | 🤖 | MITSUDAKEカラーパレット設定 |
+| 0.5.3 | `tailwind.config.ts` 作成 | 🤖 | MITSDAKEカラーパレット設定 |
 | 0.5.4 | `tsconfig.json` 作成 | 🤖 | TypeScript設定 |
 | 0.5.5 | `app/` ディレクトリ作成 | 🤖 | layout.tsx, page.tsx, globals.css |
 | 0.5.6 | `lib/supabase/` 作成 | 🤖 | client.ts, server.ts |
@@ -391,12 +391,12 @@ claude mcp add playwright npx '@playwright/mcp@0.0.46'
 **Step 2: 新規プロジェクト作成**
 1. ダッシュボードで「Add New...」→「Project」をクリック
 2. 「Import Git Repository」セクションで「Continue with GitHub」
-3. リポジトリ一覧から `kiyogon/20251206mitsudake` を探す
+3. リポジトリ一覧から `kiyogon/20251206mitsdake` を探す
    - 表示されない場合: 「Adjust GitHub App Permissions」でアクセス許可を追加
 4. 該当リポジトリの「Import」ボタンをクリック
 
 **Step 3: プロジェクト設定**
-1. **Project Name**: `mitsudake`（または任意の名前、URLに使われる）
+1. **Project Name**: `mitsdake`（または任意の名前、URLに使われる）
 2. **Framework Preset**: `Next.js`（自動検出されるはず）
 3. **Root Directory**: `./`（デフォルトのまま）
 4. **Build and Output Settings**: デフォルトのまま
@@ -424,7 +424,7 @@ GEMINI_API_KEY=AIza...（.env.localからコピー）
 
 **Step 6: 本番URLを確認・メモ**
 1. ダッシュボードの「Domains」セクションで本番URLを確認
-2. 例: `https://mitsudake.vercel.app` または `https://mitsudake-xxxxx.vercel.app`
+2. 例: `https://mitsdake.vercel.app` または `https://mitsdake-xxxxx.vercel.app`
 
 **✅ メモすべき情報**:
 - 【E1】プロジェクト名: `mitsdake`
@@ -658,7 +658,7 @@ https://dsklfcmghumdfxlbfjwc.supabase.co/auth/v1/authorize?provider=google&redir
 #### Step 2: Vercel環境変数に追加
 
 1. [Vercel Dashboard](https://vercel.com/) にアクセス
-2. プロジェクト「mitsudake」を選択
+2. プロジェクト「mitsdake」を選択
 3. 「Settings」タブ → 「Environment Variables」
 4. 以下を追加:
    - **Key**: `GEMINI_API_KEY`
@@ -677,7 +677,7 @@ https://dsklfcmghumdfxlbfjwc.supabase.co/auth/v1/authorize?provider=google&redir
 
 #### Step 4: 動作確認
 
-1. 本番URL（https://mitsudake.vercel.app/）にアクセス
+1. 本番URL（https://mitsdake.vercel.app/）にアクセス
 2. 以下の機能をテスト:
    - **メイン画面**: 「AIで再提案」ボタンをクリック → タスクが再選択される
    - **メモ画面**: テキスト入力 → 「AIで整理」ボタン → タスク/ナレッジ候補が生成される

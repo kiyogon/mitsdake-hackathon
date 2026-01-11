@@ -1,5 +1,5 @@
-// MITSUDAKE Service Worker
-const CACHE_NAME = 'mitsudake-v1';
+// MITSDAKE Service Worker
+const CACHE_NAME = 'mitsdake-v1';
 
 // キャッシュするアセット
 const STATIC_ASSETS = [
@@ -108,7 +108,7 @@ self.addEventListener('push', (event) => {
   };
 
   event.waitUntil(
-    self.registration.showNotification(data.title || 'MITSUDAKE', options)
+    self.registration.showNotification(data.title || 'MITSDAKE', options)
   );
 });
 

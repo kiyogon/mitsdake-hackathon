@@ -175,7 +175,7 @@ const categories = ["仕事", "プライベート", "その他"];
 
 ## 5. localStorage仕様
 
-- key: `mitsudake_proto_v9`
+- key: `mitsdake_proto_v9`
 - 保存: `{ tasks, memo, knowledge, tags, appState, todaySchedule, userProfile }` を1つのJSONで保存
 - 起動時: keyあり→復元、なし→モック投入
 - リセット: メニューに「データリセット」→confirm→localStorage削除→モック再投入

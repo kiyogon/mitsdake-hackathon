@@ -1,6 +1,6 @@
 # デザイン仕様
 
-> MITSUDAKEプロトタイプ用ビジュアルデザイン仕様
+> MITSDAKEプロトタイプ用ビジュアルデザイン仕様
 > 参照元: prototype/design/retro.png
 
 ## 1. デザインコンセプト

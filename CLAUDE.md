@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**MITSUDAKE** - GTD-based task management web app focused on "3 tasks only" for daily focus. Single-user, personal productivity tool with Japanese UI.
+**MITSDAKE** - GTD-based task management web app focused on "3 tasks only" for daily focus. Single-user, personal productivity tool with Japanese UI.
 
 Core concept: Auto-select today's 3 tasks using scoring algorithm, minimize decision fatigue.
 

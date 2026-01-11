@@ -1,5 +1,5 @@
 export const metadata = {
-  title: "利用規約 | MITSUDAKE",
+  title: "利用規約 | MITSDAKE",
 };
 
 export default function TermsPage() {
@@ -14,7 +14,7 @@ export default function TermsPage() {
               1. はじめに
             </h2>
             <p>
-              本利用規約（以下「本規約」）は、MITSUDAKE（以下「本サービス」）の利用条件を定めるものです。ユーザーは本サービスを利用することにより、本規約に同意したものとみなされます。
+              本利用規約（以下「本規約」）は、MITSDAKE（以下「本サービス」）の利用条件を定めるものです。ユーザーは本サービスを利用することにより、本規約に同意したものとみなされます。
             </p>
           </section>
 

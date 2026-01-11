@@ -2,14 +2,14 @@
 
 ## 概要
 
-MITSUDAKEでGoogleカレンダー連携を有効にするための設定手順です。
+MITSDAKEでGoogleカレンダー連携を有効にするための設定手順です。
 
 ## 1. Google Cloud Console設定
 
 ### 1.1 プロジェクト作成
 
 1. [Google Cloud Console](https://console.cloud.google.com/) にアクセス
-2. 新しいプロジェクトを作成（例: `mitsudake`）
+2. 新しいプロジェクトを作成（例: `mitsdake`）
 
 ### 1.2 Google Calendar API有効化
 
@@ -21,7 +21,7 @@ MITSUDAKEでGoogleカレンダー連携を有効にするための設定手順�
 1. 「APIとサービス」→「OAuth同意画面」
 2. ユーザータイプ: 「外部」を選択
 3. アプリ情報:
-   - アプリ名: `MITSUDAKE`
+   - アプリ名: `MITSDAKE`
    - ユーザーサポートメール: あなたのメールアドレス
    - デベロッパー連絡先: あなたのメールアドレス
 4. スコープ追加:
@@ -34,7 +34,7 @@ MITSUDAKEでGoogleカレンダー連携を有効にするための設定手順�
 1. 「APIとサービス」→「認証情報」
 2. 「認証情報を作成」→「OAuthクライアントID」
 3. アプリケーションの種類: 「ウェブアプリケーション」
-4. 名前: `MITSUDAKE Web Client`
+4. 名前: `MITSDAKE Web Client`
 5. 承認済みリダイレクトURI:
    - 開発: `http://localhost:3000/auth/callback`
    - 本番: `https://your-domain.vercel.app/auth/callback`

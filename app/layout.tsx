@@ -5,13 +5,13 @@ import { ServiceWorkerRegistration } from "@/components/pwa/ServiceWorkerRegistr
 import { Providers } from "@/components/providers/Providers";
 
 export const metadata: Metadata = {
-  title: "MITSUDAKE - 今日やる3つだけ",
+  title: "MITSDAKE - 今日やる3つだけ",
   description: "GTDベースのタスク管理アプリ。毎日3つのタスクに集中。",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "MITSUDAKE",
+    title: "MITSDAKE",
   },
   formatDetection: {
     telephone: false,
@@ -52,7 +52,7 @@ export default function RootLayout({
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="MITSUDAKE" />
+        <meta name="apple-mobile-web-app-title" content="MITSDAKE" />
         <link rel="apple-touch-icon" href="/icons/icon-152x152.png" />
       </head>
       <body className="antialiased bg-cream">

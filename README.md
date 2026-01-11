@@ -2,7 +2,7 @@
 role: guide
 depends_on: []
 ---
-# MITSUDAKE
+# MITSDAKE
 
 迷いなく「次の一手」を選べる3タスク集中型アプリ
 

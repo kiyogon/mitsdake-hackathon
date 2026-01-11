@@ -232,7 +232,7 @@ describe('getSystemPrompt', () => {
   it('should return a system prompt', () => {
     const systemPrompt = getSystemPrompt();
 
-    expect(systemPrompt).toContain('MITSUDAKE');
+    expect(systemPrompt).toContain('MITSDAKE');
     expect(systemPrompt).toContain('タスク管理アプリ');
     expect(systemPrompt).toContain('GTD');
     expect(systemPrompt).toContain('JSON');

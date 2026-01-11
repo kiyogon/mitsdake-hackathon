@@ -1,4 +1,4 @@
--- MITSUDAKE: Strict RLS Policies for Multi-User Support
+-- MITSDAKE: Strict RLS Policies for Multi-User Support
 -- Replace "Allow all for authenticated users" with user-specific policies
 
 -- ============================================

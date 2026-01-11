@@ -311,7 +311,7 @@ const retryWithExponentialBackoff = async (
 
 ```javascript
 // sw.js
-const CACHE_NAME = 'mitsudake-v1';
+const CACHE_NAME = 'mitsdake-v1';
 const urlsToCache = [
   '/',
   '/static/css/main.css',
@@ -349,8 +349,8 @@ self.addEventListener('fetch', event => {
 
 ```json
 {
-  "name": "MITSUDAKE - GTDタスク管理",
-  "short_name": "MITSUDAKE",
+  "name": "MITSDAKE - GTDタスク管理",
+  "short_name": "MITSDAKE",
   "description": "AIが優先順位を決めるGTDタスク管理アプリ",
   "start_url": "/",
   "display": "standalone",
@@ -478,7 +478,7 @@ services:
     ports:
       - "8080:8080"
     environment:
-      - DATABASE_URL=postgresql://user:pass@db:5432/mitsudake
+      - DATABASE_URL=postgresql://user:pass@db:5432/mitsdake
       - GEMINI_API_KEY=${GEMINI_API_KEY}
       - JWT_SECRET=${JWT_SECRET}
     depends_on:
@@ -488,7 +488,7 @@ services:
   db:
     image: postgres:15
     environment:
-      - POSTGRES_DB=mitsudake
+      - POSTGRES_DB=mitsdake
       - POSTGRES_USER=user
       - POSTGRES_PASSWORD=pass
     volumes:
@@ -533,9 +533,9 @@ jobs:
       - uses: actions/checkout@v3
       - name: Build and Deploy
         run: |
-          docker build -t mitsudake:${{ github.sha }} .
-          docker push registry.example.com/mitsudake:${{ github.sha }}
-          kubectl set image deployment/mitsudake app=registry.example.com/mitsudake:${{ github.sha }}
+          docker build -t mitsdake:${{ github.sha }} .
+          docker push registry.example.com/mitsdake:${{ github.sha }}
+          kubectl set image deployment/mitsdake app=registry.example.com/mitsdake:${{ github.sha }}
 ```
 
 ## 15. テスト戦略（詳細）

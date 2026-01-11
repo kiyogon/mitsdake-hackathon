@@ -1,6 +1,6 @@
 {
-  "name": "MITSUDAKE - 今日やる3つだけ",
-  "short_name": "MITSUDAKE",
+  "name": "MITSDAKE - 今日やる3つだけ",
+  "short_name": "MITSDAKE",
   "description": "GTDベースのタスク管理アプリ。毎日3つのタスクに集中。",
   "start_url": "/",
   "display": "standalone",

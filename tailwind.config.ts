@@ -8,7 +8,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        // MITSUDAKE カラーパレット（紙の手帳コンセプト）
+        // MITSDAKE カラーパレット（紙の手帳コンセプト）
         cream: "#FAF8F5", // 背景
         surface: "#F5F1EB", // サーフェス（生成り）
         text: {

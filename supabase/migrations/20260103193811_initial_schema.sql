@@ -1,4 +1,4 @@
--- MITSUDAKE Initial Schema
+-- MITSDAKE Initial Schema
 -- Based on docs/02_design/domain_model.md
 
 -- Enable UUID extension

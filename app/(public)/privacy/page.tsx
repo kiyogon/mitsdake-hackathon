@@ -1,5 +1,5 @@
 export const metadata = {
-  title: "プライバシーポリシー | MITSUDAKE",
+  title: "プライバシーポリシー | MITSDAKE",
 };
 
 export default function PrivacyPage() {
@@ -16,7 +16,7 @@ export default function PrivacyPage() {
               1. はじめに
             </h2>
             <p>
-              MITSUDAKE（以下「本サービス」）は、ユーザーのプライバシーを尊重し、個人情報の保護に努めます。本プライバシーポリシーは、本サービスが収集する情報とその利用方法について説明します。
+              MITSDAKE（以下「本サービス」）は、ユーザーのプライバシーを尊重し、個人情報の保護に努めます。本プライバシーポリシーは、本サービスが収集する情報とその利用方法について説明します。
             </p>
           </section>
 

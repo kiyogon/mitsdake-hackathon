@@ -325,7 +325,7 @@ ${recentKnowledgeList || 'なし'}
  * システムプロンプトを取得
  */
 export function getSystemPrompt(): string {
-  return `あなたはMITSUDAKEというタスク管理アプリのAIアシスタントです。
+  return `あなたはMITSDAKEというタスク管理アプリのAIアシスタントです。
 ユーザーの生産性向上をサポートするため、以下の原則に従ってください：
 
 1. 具体的で実行可能なアドバイスを提供する

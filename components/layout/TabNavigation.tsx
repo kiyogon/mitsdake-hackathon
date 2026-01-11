@@ -39,7 +39,7 @@ export function TabNavigation() {
         <Link href="/" className="flex items-center mr-2 lg:mr-4">
           <img
             src="/icons/mitsdakelogo.png"
-            alt="MITSUDAKE"
+            alt="MITSDAKE"
             className="h-12 lg:h-[72px] w-auto"
           />
         </Link>
