@@ -86,8 +86,9 @@ function LoginContent() {
         <img
           src="/icons/mitsdakelogo.png"
           alt="MITSDAKE"
-          className="h-20 mx-auto mb-4"
+          className="h-20 mx-auto mb-2"
         />
+        <h1 className="text-xl font-bold text-text-primary mb-1">MITSDAKE</h1>
         <p className="text-text-secondary text-sm">今日やる3つだけ</p>
       </div>
 
