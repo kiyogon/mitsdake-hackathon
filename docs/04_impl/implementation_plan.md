@@ -1407,3 +1407,209 @@ UIプレビュー（`pc_ui_preview.html`, `mobile_ui_preview.html`）で確定�
 1. **GUI差分修正**: Phase 7の実装を順次実施
 2. **動作確認**: PC版・モバイル版両方で確認
 3. **最終調整**: デザイン微調整
+
+---
+
+## Phase 8: 認証必須化 & 複数ユーザー対応（2026-01-11）
+
+**目標**: Googleログインを必須化し、ユーザーごとにデータを分離する
+
+### 8.1 実装状況
+
+| # | タスク | 状態 |
+|---|--------|------|
+| 8.1.1 | サーバー側セッション検証ヘルパー | ✅ 完了 |
+| 8.1.2 | ログインページ作成 | ✅ 完了 |
+| 8.1.3 | proxy.ts ルート保護 | ✅ 完了 |
+| 8.1.4 | Auth Callback更新 | ✅ 完了 |
+| 8.1.5 | 全17 API Routes更新 | ✅ 完了 |
+| 8.1.6 | RLS Policy適用 | ✅ 完了 |
+| 8.1.7 | プライバシーポリシー・利用規約 | ✅ 完了 |
+
+### 8.2 作成ファイル
+
+**新規作成**:
+- `lib/supabase/server.ts` - サーバー側セッション検証
+- `app/(auth)/login/page.tsx` - ログインページ
+- `app/(auth)/layout.tsx` - 認証レイアウト
+- `app/(public)/privacy/page.tsx` - プライバシーポリシー
+- `app/(public)/terms/page.tsx` - 利用規約
+- `app/(public)/layout.tsx` - 公開ページレイアウト
+- `proxy.ts` - ルート保護（Next.js 16）
+- `supabase/migrations/20260111180000_strict_rls_policies.sql` - RLSポリシー
+
+**更新（17 API Routes）**:
+```
+app/api/daily-focus/route.ts
+app/api/memo/route.ts
+app/api/tags/route.ts
+app/api/knowledge/route.ts
+app/api/knowledge/[id]/route.ts
+app/api/tasks/route.ts
+app/api/tasks/[id]/route.ts
+app/api/internal/sort-memo/route.ts
+app/api/internal/reset-demo-data/route.ts
+app/api/internal/clear-data/route.ts
+app/api/internal/evaluate-tasks/route.ts
+app/api/internal/generate-next-step/route.ts
+app/api/internal/apply-candidate/route.ts
+app/api/internal/calc-today-focus/route.ts
+app/api/internal/summarize-profile/route.ts
+app/api/calendar/events/route.ts
+app/api/debug/google-token/route.ts
+```
+
+### 8.3 認証パターン
+
+```typescript
+// lib/supabase/server.ts
+export async function requireAuth(
+  request: NextRequest
+): Promise<{ userId: string; error?: never } | { userId?: never; error: NextResponse }> {
+  const supabase = createServerSupabaseClient(request);
+  const { data: { user }, error } = await supabase.auth.getUser();
+
+  if (error || !user) {
+    return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  }
+  return { userId: user.id };
+}
+
+// API Route での使用
+export async function GET(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+  // ...
+}
+```
+
+### 8.4 ルート保護（proxy.ts）
+
+```typescript
+// Next.js 16では middleware.ts → proxy.ts
+export async function proxy(request: NextRequest) {
+  // ...Supabase認証チェック...
+  
+  // 公開ルート
+  const publicRoutes = ["/login", "/auth/callback", "/privacy", "/terms"];
+  
+  // 未認証で保護されたルートにアクセス → /login へリダイレクト
+  if (!user && !isPublicRoute) {
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+}
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|icons|manifest.json|sw.js|workbox-.*\\.js|google.*\\.html).*)",
+  ],
+};
+```
+
+### 8.5 RLS Policy
+
+```sql
+-- 各テーブルに対して
+DROP POLICY IF EXISTS "Allow all for authenticated users" ON tasks;
+CREATE POLICY "Users can CRUD own tasks" ON tasks
+  FOR ALL USING (auth.uid() = user_id);
+```
+
+**対象テーブル**: users, tasks, task_scores, daily_focus, memos, tags, knowledge_items, knowledge_tags, sorting_candidates, user_profiles, today_schedules
+
+### 8.6 発生した問題と解決
+
+| 問題 | 解決 |
+|------|------|
+| `useSearchParams()` Suspense境界エラー | LoginContentとLoginPage（Suspenseラッパー）に分割 |
+| Next.js 16 `Cannot find the middleware module` | `middleware.ts` → `proxy.ts` にリネーム |
+
+---
+
+## Phase 9: プロジェクト名変更 & Google OAuth公開（2026-01-11）
+
+**目標**: プロジェクト名を統一し、Google OAuth公開審査に対応する
+
+### 9.1 プロジェクト名変更
+
+**変更**: `MITSUDAKE` → `MITSDAKE`
+
+**命名の由来**:
+- **MITS** = Most Important Things（英語）
+- **3つ** = mittsu（日本語）
+
+**変更対象（27ファイル）**:
+- アプリUI: layout.tsx, login/page.tsx, privacy/page.tsx, terms/page.tsx
+- PWA: manifest.json, sw.js
+- 設定: package.json, tailwind.config.ts, CLAUDE.md, README.md
+- ドキュメント: docs/配下全般
+- コード: lib/ai/prompts.ts, components/layout/TabNavigation.tsx
+- プロトタイプ、マイグレーションコメント
+
+### 9.2 Google OAuth公開審査対応
+
+| # | 対応内容 | 状態 |
+|---|---------|------|
+| 9.2.1 | プライバシーポリシーページ作成 | ✅ 完了 |
+| 9.2.2 | 利用規約ページ作成 | ✅ 完了 |
+| 9.2.3 | ログインページにリンク追加 | ✅ 完了 |
+| 9.2.4 | ログインページにアプリ名テキスト追加 | ✅ 完了 |
+| 9.2.5 | Google Search Console確認ファイル配置 | ✅ 完了 |
+| 9.2.6 | proxy.ts で google*.html を除外 | ✅ 完了 |
+
+### 9.3 ログインページ構成
+
+```typescript
+<div className="text-center mb-6">
+  <img src="/icons/mitsdakelogo.png" alt="MITSDAKE" className="h-20 mx-auto mb-2" />
+  <h1 className="text-xl font-bold text-text-primary mb-1">MITSDAKE</h1>
+  <p className="text-text-secondary text-sm">今日やる3つだけ</p>
+</div>
+
+// フッター
+<div className="flex justify-center gap-4 mt-6 pt-4 border-t border-divider">
+  <a href="/privacy">プライバシーポリシー</a>
+  <a href="/terms">利用規約</a>
+</div>
+```
+
+### 9.4 Google Search Console設定
+
+**確認ファイル**: `public/google6e3d113a818c690c.html`
+
+**確認URL**: `https://mitsdake.vercel.app/google6e3d113a818c690c.html`
+
+**proxy.ts matcher更新**:
+```typescript
+"/((?!...|google.*\\.html).*)"
+```
+
+### 9.5 Google Cloud Console設定
+
+| 項目 | 値 |
+|------|-----|
+| アプリ名 | MITSDAKE |
+| ホームページURL | https://mitsdake.vercel.app |
+| プライバシーポリシーURL | https://mitsdake.vercel.app/privacy |
+| 利用規約URL | https://mitsdake.vercel.app/terms |
+
+### 9.6 公開手順
+
+1. Google Search Consoleでドメイン所有権を確認
+2. Google Cloud Console → OAuth同意画面
+3. 上記URLを設定
+4. 「公開」ステータスに変更
+
+---
+
+## Git コミット履歴（Phase 8-9）
+
+```
+3f3077f fix: exclude Google verification file from auth middleware
+09a5f37 fix: add MITSDAKE text to login page for Google verification
+ab9bd74 refactor: rename MITSUDAKE to MITSDAKE
+9675c9f Add Google Search Console verification file
+e5c148d fix: add privacy policy and terms links to login page
+63a0b09 feat: mandatory Google login with multi-user support
+```
