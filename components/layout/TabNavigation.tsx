@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useAuth } from "@/lib/hooks/useAuth";
 
 // PC版タブ（メイン/メモ統合）
 const pcTabs = [
@@ -11,17 +12,19 @@ const pcTabs = [
   { href: "/settings", label: "設定" },
 ];
 
-// モバイル版タブ（メインとメモを分離）
+// モバイル版タブ（メインはロゴで遷移、設定はアイコン）
 const mobileTabs = [
-  { href: "/", label: "メイン" },
   { href: "/memo", label: "メモ" },
   { href: "/tasks", label: "タスク" },
   { href: "/knowledge", label: "ナレッジ" },
-  { href: "/settings", label: "設定" },
 ];
 
 export function TabNavigation() {
   const pathname = usePathname();
+  const { user, isAuthenticated } = useAuth();
+
+  // ユーザーアバターURL（Googleログイン時）
+  const avatarUrl = user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
@@ -88,6 +91,35 @@ export function TabNavigation() {
             </Link>
           ))}
         </div>
+
+        {/* Right: モバイル版設定（ユーザーアイコン） */}
+        <Link
+          href="/settings"
+          className={`lg:hidden flex items-center justify-center w-8 h-8 rounded-full transition-colors overflow-hidden ${
+            isActive("/settings")
+              ? "ring-2 ring-terracotta"
+              : "hover:ring-2 hover:ring-gray-300"
+          }`}
+        >
+          {isAuthenticated && avatarUrl ? (
+            <img
+              src={avatarUrl}
+              alt="User"
+              className="w-8 h-8 rounded-full object-cover"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center">
+              <svg
+                viewBox="0 0 24 24"
+                className="w-5 h-5 text-gray-500"
+                fill="currentColor"
+              >
+                <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+              </svg>
+            </div>
+          )}
+        </Link>
 
         {/* Right: spacer for balance (PC only) */}
         <div className="hidden lg:block w-20" />

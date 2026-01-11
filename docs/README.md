@@ -26,6 +26,7 @@ depends_on: []
 │   ├── 03_prompts/        # AI評価プロンプト
 │   ├── 04_impl/           # 実装計画
 │   ├── 05_test/           # テスト
+│   ├── feedback/          # フィードバック管理
 │   └── 90_decisions/      # 決定履歴
 └── supabase/              # DB設定・マイグレーション
 ```
