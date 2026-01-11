@@ -60,6 +60,6 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // 静的ファイルを除外
-    "/((?!_next/static|_next/image|favicon.ico|icons|manifest.json|sw.js|workbox-.*\\.js).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icons|manifest.json|sw.js|workbox-.*\\.js|google.*\\.html).*)",
   ],
 };
