@@ -1,16 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase/server';
+import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 import { buildTaskEvaluationPrompt, TaskForEvaluation } from '@/lib/ai/prompts';
 import { parseTaskEvaluationResponse, AIParseError } from '@/lib/ai/parser';
 import { callGeminiWithFallback } from '@/lib/ai/client';
-
-const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
 
 /**
  * POST: タスクを評価してスコアを更新
  * タスクのインパクトスコアと緊急度スコアをAIで評価
  */
 export async function POST(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
     const body = await request.json();
@@ -22,7 +24,7 @@ export async function POST(request: NextRequest) {
     let query = supabase
       .from('tasks')
       .select('id, title, next_step, completion_criteria, category, due_type, estimate_min, status, created_at')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .in('status', ['active', 'waiting']);
 
     if (taskIds && taskIds.length > 0) {
@@ -81,7 +83,7 @@ export async function POST(request: NextRequest) {
         .upsert(
           {
             task_id: evaluation.task_id,
-            user_id: DEFAULT_USER_ID,
+            user_id: userId,
             impact_score: evaluation.impact_score,
             urgency_score: evaluation.urgency_score,
             // priority_scoreは後でcalc-today-focusで計算
@@ -119,7 +121,11 @@ export async function POST(request: NextRequest) {
 /**
  * GET: タスクの評価状況を取得
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
 
@@ -137,7 +143,7 @@ export async function GET() {
           evaluated_at
         )
       `)
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .in('status', ['active', 'waiting'])
       .order('created_at', { ascending: false });
 

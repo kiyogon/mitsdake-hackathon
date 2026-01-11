@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase/server';
+import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 import { buildNextStepWithHistoryPrompt, TaskForNextStepWithHistory } from '@/lib/ai/prompts';
 import { parseNextStepResponse, AIParseError } from '@/lib/ai/parser';
 import { callGeminiWithFallback } from '@/lib/ai/client';
 
-const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
-
 // POST: 候補を適用（タスクまたはナレッジに変換）
 export async function POST(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
     const body = await request.json();
@@ -26,7 +28,7 @@ export async function POST(request: NextRequest) {
       .from('sorting_candidates')
       .select('*')
       .eq('id', candidateId)
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .single();
 
     if (fetchError || !candidate) {
@@ -65,7 +67,7 @@ export async function POST(request: NextRequest) {
         const { data: profile } = await supabase
           .from('user_profiles')
           .select('profile_summary')
-          .eq('user_id', DEFAULT_USER_ID)
+          .eq('user_id', userId)
           .single();
 
         const profileSummary = profile?.profile_summary || undefined;
@@ -74,7 +76,7 @@ export async function POST(request: NextRequest) {
         const { data: newTask, error: taskError } = await supabase
           .from('tasks')
           .insert({
-            user_id: DEFAULT_USER_ID,
+            user_id: userId,
             title: candidate.title,
             category: 'その他',
             status: 'active',
@@ -132,7 +134,7 @@ export async function POST(request: NextRequest) {
         const { data: newKnowledge, error: knowledgeError } = await supabase
           .from('knowledge_items')
           .insert({
-            user_id: DEFAULT_USER_ID,
+            user_id: userId,
             title: candidate.title,
             stage: 'trial',
           })
@@ -168,6 +170,9 @@ export async function POST(request: NextRequest) {
 
 // DELETE: 候補の適用を取り消し（5秒以内）
 export async function DELETE(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+
   try {
     const supabase = supabaseAdmin;
     const { searchParams } = new URL(request.url);

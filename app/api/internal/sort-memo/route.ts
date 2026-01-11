@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase/server';
+import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 import { extractCandidateLines } from '@/lib/utils/memo';
-
-const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
 
 export interface SortingCandidate {
   kind: 'task' | 'knowledge' | 'task_update';
@@ -63,6 +61,10 @@ function detectDueType(text: string): 'today' | 'tomorrow' | 'week' | 'someday' 
 
 // POST: メモを整理して候補を生成
 export async function POST(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
     const body = await request.json();
@@ -92,7 +94,7 @@ export async function POST(request: NextRequest) {
 
     // DBに候補を保存
     const candidatesToInsert = candidates.map((c) => ({
-      user_id: DEFAULT_USER_ID,
+      user_id: userId,
       kind: c.kind,
       title: c.title,
       suggested_type: c.suggested_type,
@@ -124,14 +126,18 @@ export async function POST(request: NextRequest) {
 }
 
 // GET: 保留中の候補を取得
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
 
     const { data, error } = await supabase
       .from('sorting_candidates')
       .select('*')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .eq('status', 'pending')
       .order('created_at', { ascending: false });
 

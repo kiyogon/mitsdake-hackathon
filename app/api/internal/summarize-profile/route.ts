@@ -1,16 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase/server';
+import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 import { buildProfileSummaryPrompt, ProfileData } from '@/lib/ai/prompts';
 import { parseProfileSummaryResponse, AIParseError } from '@/lib/ai/parser';
 import { callGeminiWithFallback } from '@/lib/ai/client';
-
-const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
 
 /**
  * POST: プロファイルを要約
  * リクエストボディのprofileMemoまたはメモテーブルからプロファイルを生成
  */
 export async function POST(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
     const body = await request.json().catch(() => ({}));
@@ -25,7 +27,7 @@ export async function POST(request: NextRequest) {
       const { data: memo, error: memoError } = await supabase
         .from('memos')
         .select('sorted, unsorted')
-        .eq('user_id', DEFAULT_USER_ID)
+        .eq('user_id', userId)
         .single();
 
       if (memoError && memoError.code !== 'PGRST116') {
@@ -39,7 +41,7 @@ export async function POST(request: NextRequest) {
     const { data: completedTasks, error: tasksError } = await supabase
       .from('tasks')
       .select('category, estimate_min, completed_at')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .eq('status', 'done')
       .order('completed_at', { ascending: false })
       .limit(100);
@@ -69,7 +71,7 @@ export async function POST(request: NextRequest) {
     const { data: knowledge, error: knowledgeError } = await supabase
       .from('knowledge_items')
       .select('title, stage')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(10);
 
@@ -80,7 +82,7 @@ export async function POST(request: NextRequest) {
     const { count: knowledgeCount } = await supabase
       .from('knowledge_items')
       .select('*', { count: 'exact', head: true })
-      .eq('user_id', DEFAULT_USER_ID);
+      .eq('user_id', userId);
 
     // プロファイルデータを構築
     const profileData: ProfileData = {
@@ -119,7 +121,7 @@ export async function POST(request: NextRequest) {
       .from('user_profiles')
       .upsert(
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           profile_memo: memoText,
           profile_summary: summaryText,
           updated_at: new Date().toISOString(),
@@ -158,7 +160,11 @@ export async function POST(request: NextRequest) {
  * GET: 保存されたプロファイル要約を取得（存在する場合）
  * 今回は統計データのみ返却
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
 
@@ -166,7 +172,7 @@ export async function GET() {
     const { data: completedTasks, error: tasksError } = await supabase
       .from('tasks')
       .select('category, estimate_min')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .eq('status', 'done');
 
     if (tasksError) {
@@ -194,13 +200,13 @@ export async function GET() {
     const { count: knowledgeCount } = await supabase
       .from('knowledge_items')
       .select('*', { count: 'exact', head: true })
-      .eq('user_id', DEFAULT_USER_ID);
+      .eq('user_id', userId);
 
     // アクティブタスク数を取得
     const { count: activeTaskCount } = await supabase
       .from('tasks')
       .select('*', { count: 'exact', head: true })
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .eq('status', 'active');
 
     return NextResponse.json({

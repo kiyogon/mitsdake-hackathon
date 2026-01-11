@@ -1,9 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase/server";
+import { supabaseAdmin, requireAuth } from "@/lib/supabase/server";
 import { todayString } from "@/lib/utils/date";
-
-// 単一ユーザー前提のユーザーID
-const DEFAULT_USER_ID = "00000000-0000-0000-0000-000000000001";
 
 /**
  * GET /api/daily-focus
@@ -12,6 +9,10 @@ const DEFAULT_USER_ID = "00000000-0000-0000-0000-000000000001";
  *   - date: YYYY-MM-DD (optional, default: today)
  */
 export async function GET(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const { searchParams } = new URL(request.url);
     const date = searchParams.get("date") || todayString();
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
     const { data: dailyFocus, error: focusError } = await supabaseAdmin
       .from("daily_focus")
       .select("*")
-      .eq("user_id", DEFAULT_USER_ID)
+      .eq("user_id", userId)
       .eq("focus_date", date)
       .single();
 
@@ -90,6 +91,10 @@ export async function GET(request: NextRequest) {
  *   - date: YYYY-MM-DD (optional, default: today)
  */
 export async function PUT(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const body = await request.json();
     const date = body.date || todayString();
@@ -107,12 +112,12 @@ export async function PUT(request: NextRequest) {
     const { data: existing } = await supabaseAdmin
       .from("daily_focus")
       .select("id")
-      .eq("user_id", DEFAULT_USER_ID)
+      .eq("user_id", userId)
       .eq("focus_date", date)
       .single();
 
     const focusData = {
-      user_id: DEFAULT_USER_ID,
+      user_id: userId,
       focus_date: date,
       task_id_1: taskIds[0] || null,
       task_id_2: taskIds[1] || null,
@@ -175,6 +180,10 @@ export async function PUT(request: NextRequest) {
  *   - date: YYYY-MM-DD (optional, default: today)
  */
 export async function PATCH(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const body = await request.json();
     const date = body.date || todayString();
@@ -191,7 +200,7 @@ export async function PATCH(request: NextRequest) {
     const { data: existing, error: fetchError } = await supabaseAdmin
       .from("daily_focus")
       .select("*")
-      .eq("user_id", DEFAULT_USER_ID)
+      .eq("user_id", userId)
       .eq("focus_date", date)
       .single();
 

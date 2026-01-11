@@ -1,14 +1,16 @@
-import { NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 import { todayString } from '@/lib/utils/date';
-
-const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
 
 /**
  * POST: デモデータをリセット＆挿入
  * テスト用およびデモ用のデータを挿入する
  */
-export async function POST() {
+export async function POST(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
     const today = todayString();
@@ -18,16 +20,16 @@ export async function POST() {
     // ========================================
 
     // 依存関係のある順に削除
-    await supabase.from('knowledge_tags').delete().eq('knowledge_id', DEFAULT_USER_ID).neq('knowledge_id', DEFAULT_USER_ID); // ダミー条件
-    await supabase.from('sorting_candidates').delete().eq('user_id', DEFAULT_USER_ID);
-    await supabase.from('daily_focus').delete().eq('user_id', DEFAULT_USER_ID);
-    await supabase.from('task_scores').delete().eq('user_id', DEFAULT_USER_ID);
-    await supabase.from('tasks').delete().eq('user_id', DEFAULT_USER_ID);
-    await supabase.from('knowledge_items').delete().eq('user_id', DEFAULT_USER_ID);
-    await supabase.from('tags').delete().eq('user_id', DEFAULT_USER_ID);
-    await supabase.from('memos').delete().eq('user_id', DEFAULT_USER_ID);
-    await supabase.from('user_profiles').delete().eq('user_id', DEFAULT_USER_ID);
-    await supabase.from('today_schedules').delete().eq('user_id', DEFAULT_USER_ID);
+    await supabase.from('knowledge_tags').delete().eq('knowledge_id', userId).neq('knowledge_id', userId); // ダミー条件
+    await supabase.from('sorting_candidates').delete().eq('user_id', userId);
+    await supabase.from('daily_focus').delete().eq('user_id', userId);
+    await supabase.from('task_scores').delete().eq('user_id', userId);
+    await supabase.from('tasks').delete().eq('user_id', userId);
+    await supabase.from('knowledge_items').delete().eq('user_id', userId);
+    await supabase.from('tags').delete().eq('user_id', userId);
+    await supabase.from('memos').delete().eq('user_id', userId);
+    await supabase.from('user_profiles').delete().eq('user_id', userId);
+    await supabase.from('today_schedules').delete().eq('user_id', userId);
 
     // ========================================
     // Step 2: デモデータを挿入
@@ -37,13 +39,13 @@ export async function POST() {
     const { data: tags } = await supabase
       .from('tags')
       .insert([
-        { user_id: DEFAULT_USER_ID, name: 'コーディング' },
-        { user_id: DEFAULT_USER_ID, name: '画像' },
-        { user_id: DEFAULT_USER_ID, name: '動画' },
-        { user_id: DEFAULT_USER_ID, name: 'プロンプト' },
-        { user_id: DEFAULT_USER_ID, name: 'その他AI' },
-        { user_id: DEFAULT_USER_ID, name: '料理' },
-        { user_id: DEFAULT_USER_ID, name: 'その他' },
+        { user_id: userId, name: 'コーディング' },
+        { user_id: userId, name: '画像' },
+        { user_id: userId, name: '動画' },
+        { user_id: userId, name: 'プロンプト' },
+        { user_id: userId, name: 'その他AI' },
+        { user_id: userId, name: '料理' },
+        { user_id: userId, name: 'その他' },
       ])
       .select();
 
@@ -53,7 +55,7 @@ export async function POST() {
       .insert([
         // アクティブタスク
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: '週次ミーティング用の資料を印刷する',
           category: '仕事',
           status: 'active',
@@ -63,7 +65,7 @@ export async function POST() {
           completion_criteria: '資料が10部印刷され、会議室に配置されている',
         },
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: '経費精算用に領収書をまとめる',
           category: '仕事',
           status: 'active',
@@ -71,7 +73,7 @@ export async function POST() {
           estimate_min: 10,
         },
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: '週末の予定を家族と相談する',
           category: 'プライベート',
           status: 'active',
@@ -79,7 +81,7 @@ export async function POST() {
           estimate_min: 15,
         },
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: 'プロジェクトの進捗報告メールを送る',
           category: '仕事',
           status: 'active',
@@ -88,7 +90,7 @@ export async function POST() {
           next_step: '今週の成果をリストアップする',
         },
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: '新しいライブラリのドキュメントを読む',
           category: '仕事',
           status: 'active',
@@ -97,7 +99,7 @@ export async function POST() {
         },
         // 待ちタスク
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: '忘年会の会場予約を確認する',
           category: 'プライベート',
           status: 'waiting',
@@ -105,7 +107,7 @@ export async function POST() {
           estimate_min: 5,
         },
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: 'クライアントからの返信を待つ',
           category: '仕事',
           status: 'waiting',
@@ -114,7 +116,7 @@ export async function POST() {
         },
         // いつかタスク
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: 'Rustを勉強する',
           category: 'その他',
           status: 'someday',
@@ -122,7 +124,7 @@ export async function POST() {
           estimate_min: 120,
         },
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: '部屋の模様替えを検討する',
           category: 'プライベート',
           status: 'someday',
@@ -131,7 +133,7 @@ export async function POST() {
         },
         // 完了タスク
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: '先週の議事録を整理した',
           category: '仕事',
           status: 'done',
@@ -145,7 +147,7 @@ export async function POST() {
     // タスクスコアを挿入
     if (tasks && tasks.length > 0) {
       const scores = tasks.slice(0, 5).map((task, index) => ({
-        user_id: DEFAULT_USER_ID,
+        user_id: userId,
         task_id: task.id,
         impact_score: Math.max(1, 5 - index),
         urgency_score: Math.max(1, 4 - Math.floor(index / 2)),
@@ -155,7 +157,7 @@ export async function POST() {
 
       // 今日のフォーカスを設定
       await supabase.from('daily_focus').insert({
-        user_id: DEFAULT_USER_ID,
+        user_id: userId,
         focus_date: today,
         task_id_1: tasks[0]?.id || null,
         task_id_2: tasks[1]?.id || null,
@@ -169,27 +171,27 @@ export async function POST() {
       .from('knowledge_items')
       .insert([
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: 'VSCodeでマルチカーソル: Cmd+D',
           stage: 'proved',
         },
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: 'Git stashで作業を一時保存',
           stage: 'proved',
         },
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: 'TypeScriptのPartial<T>で全プロパティをオプショナルに',
           stage: 'trial',
         },
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: 'Reactの useCallback で関数をメモ化',
           stage: 'trial',
         },
         {
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           title: 'Tailwind CSSのgap-*でflexboxの間隔調整',
           url: 'https://tailwindcss.com/docs/gap',
           stage: 'proved',
@@ -211,14 +213,14 @@ export async function POST() {
 
     // メモを挿入
     await supabase.from('memos').insert({
-      user_id: DEFAULT_USER_ID,
+      user_id: userId,
       sorted: '# 整理済みメモ\n\n- 週末は家族と公園に行く\n- 来月の目標を考える',
       unsorted: '豚の確認のレシピを調べる\n今度の飲み会で話すネタを考える\nAmazonで買うものリスト確認',
     });
 
     // プロファイルを挿入
     await supabase.from('user_profiles').insert({
-      user_id: DEFAULT_USER_ID,
+      user_id: userId,
       profile_memo: 'Webエンジニア、スタートアップ勤務、新規プロダクト開発担当',
       profile_summary: '',
     });

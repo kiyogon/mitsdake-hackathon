@@ -3,116 +3,104 @@
  * PWA アイコン生成スクリプト
  *
  * 使用方法:
- *   npm install sharp
  *   node scripts/generate-icons.js
  *
- * または手動でアイコンを作成する場合:
- *   public/icons/ に以下のサイズのPNGを配置:
- *   - icon-72x72.png
- *   - icon-96x96.png
- *   - icon-128x128.png
- *   - icon-144x144.png
- *   - icon-152x152.png
- *   - icon-192x192.png
- *   - icon-384x384.png
- *   - icon-512x512.png
- *   - icon-maskable-192x192.png
- *   - icon-maskable-512x512.png
+ * mitsdake.png を元に各サイズのアイコンを生成します
  */
 
 const fs = require('fs');
 const path = require('path');
+const sharp = require('sharp');
 
 // アイコンサイズ
 const SIZES = [72, 96, 128, 144, 152, 192, 384, 512];
 const MASKABLE_SIZES = [192, 512];
 
 // テーマカラー
-const TERRACOTTA = '#c4785c';
 const CREAM = '#faf8f5';
-
-// SVGアイコンテンプレート（シンプルな「3」デザイン）
-function createSvg(size, isMaskable = false) {
-  const padding = isMaskable ? size * 0.1 : 0;
-  const innerSize = size - padding * 2;
-  const fontSize = innerSize * 0.6;
-  const cx = size / 2;
-  const cy = size / 2;
-
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">
-  <rect width="${size}" height="${size}" fill="${CREAM}"/>
-  <circle cx="${cx}" cy="${cy}" r="${innerSize * 0.4}" fill="${TERRACOTTA}"/>
-  <text x="${cx}" y="${cy + fontSize * 0.35}"
-        font-family="sans-serif"
-        font-size="${fontSize}"
-        font-weight="bold"
-        fill="${CREAM}"
-        text-anchor="middle">3</text>
-</svg>`;
-}
 
 async function generateIcons() {
   const iconsDir = path.join(__dirname, '..', 'public', 'icons');
+  const sourceIcon = path.join(iconsDir, 'mitsdake.png');
 
-  // ディレクトリが存在しない場合は作成
-  if (!fs.existsSync(iconsDir)) {
-    fs.mkdirSync(iconsDir, { recursive: true });
+  // ソースアイコンが存在するか確認
+  if (!fs.existsSync(sourceIcon)) {
+    console.error('エラー: mitsdake.png が見つかりません');
+    console.error('パス:', sourceIcon);
+    process.exit(1);
   }
 
-  // sharpがインストールされているか確認
-  let sharp;
-  try {
-    sharp = require('sharp');
-  } catch {
-    console.log('sharp がインストールされていません。');
-    console.log('SVG ファイルを生成します。PNG に変換するには:');
-    console.log('  npm install sharp');
-    console.log('  node scripts/generate-icons.js');
-    console.log('');
+  console.log('mitsdake.png を元にアイコンを生成中...\n');
 
-    // SVGファイルを生成
-    for (const size of SIZES) {
-      const svg = createSvg(size);
-      const filename = `icon-${size}x${size}.svg`;
-      fs.writeFileSync(path.join(iconsDir, filename), svg);
-      console.log(`Created: ${filename}`);
-    }
-
-    for (const size of MASKABLE_SIZES) {
-      const svg = createSvg(size, true);
-      const filename = `icon-maskable-${size}x${size}.svg`;
-      fs.writeFileSync(path.join(iconsDir, filename), svg);
-      console.log(`Created: ${filename}`);
-    }
-
-    console.log('');
-    console.log('SVG ファイルが生成されました。');
-    console.log('PNG に変換するには sharp をインストールして再実行してください。');
-    return;
-  }
-
-  // PNG生成
-  console.log('PNG アイコンを生成中...');
-
+  // 通常アイコン生成
   for (const size of SIZES) {
-    const svg = createSvg(size);
-    const pngBuffer = await sharp(Buffer.from(svg)).png().toBuffer();
     const filename = `icon-${size}x${size}.png`;
-    fs.writeFileSync(path.join(iconsDir, filename), pngBuffer);
+    await sharp(sourceIcon)
+      .resize(size, size, {
+        fit: 'contain',
+        background: CREAM
+      })
+      .png()
+      .toFile(path.join(iconsDir, filename));
     console.log(`Created: ${filename}`);
   }
 
+  // Maskable アイコン生成（パディングを追加）
   for (const size of MASKABLE_SIZES) {
-    const svg = createSvg(size, true);
-    const pngBuffer = await sharp(Buffer.from(svg)).png().toBuffer();
     const filename = `icon-maskable-${size}x${size}.png`;
-    fs.writeFileSync(path.join(iconsDir, filename), pngBuffer);
+    // Maskable アイコンは 10% のパディングを追加
+    const innerSize = Math.round(size * 0.8);
+    const resizedBuffer = await sharp(sourceIcon)
+      .resize(innerSize, innerSize, {
+        fit: 'contain',
+        background: { r: 0, g: 0, b: 0, alpha: 0 }
+      })
+      .png()
+      .toBuffer();
+
+    await sharp({
+      create: {
+        width: size,
+        height: size,
+        channels: 4,
+        background: CREAM
+      }
+    })
+      .composite([{
+        input: resizedBuffer,
+        gravity: 'center'
+      }])
+      .png()
+      .toFile(path.join(iconsDir, filename));
+
     console.log(`Created: ${filename}`);
   }
 
-  console.log('');
-  console.log('PNG アイコンの生成が完了しました。');
+  // favicon用 (16x16, 32x32)
+  for (const size of [16, 32]) {
+    const filename = `favicon-${size}x${size}.png`;
+    await sharp(sourceIcon)
+      .resize(size, size, {
+        fit: 'contain',
+        background: CREAM
+      })
+      .png()
+      .toFile(path.join(iconsDir, filename));
+    console.log(`Created: ${filename}`);
+  }
+
+  // favicon.ico用の32x32をpublic直下にコピー
+  const faviconSource = path.join(iconsDir, 'favicon-32x32.png');
+  const faviconDest = path.join(__dirname, '..', 'public', 'favicon.ico');
+  fs.copyFileSync(faviconSource, faviconDest);
+  console.log('Created: public/favicon.ico');
+
+  // app/favicon.ico用にもコピー（Next.js App Router用）
+  const appFaviconDest = path.join(__dirname, '..', 'app', 'favicon.ico');
+  fs.copyFileSync(faviconSource, appFaviconDest);
+  console.log('Created: app/favicon.ico');
+
+  console.log('\nアイコンの生成が完了しました。');
 }
 
 generateIcons().catch(console.error);

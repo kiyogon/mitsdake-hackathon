@@ -1,15 +1,17 @@
-import { NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase/server";
+import { NextRequest, NextResponse } from "next/server";
+import { supabaseAdmin, requireAuth } from "@/lib/supabase/server";
 import { getGoogleTokens, isTokenExpired } from "@/lib/google/token";
-
-const DEFAULT_USER_ID = "00000000-0000-0000-0000-000000000001";
 
 /**
  * GET: Googleトークンの状態を確認（デバッグ用）
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
-    const tokens = await getGoogleTokens();
+    const tokens = await getGoogleTokens(userId);
 
     const status = {
       hasAccessToken: !!tokens.accessToken,
@@ -44,7 +46,11 @@ export async function GET() {
 /**
  * DELETE: Googleトークンをクリア（デバッグ用）
  */
-export async function DELETE() {
+export async function DELETE(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     await supabaseAdmin
       .from("users")
@@ -54,7 +60,7 @@ export async function DELETE() {
         google_token_expires_at: null,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", DEFAULT_USER_ID);
+      .eq("id", userId);
 
     return NextResponse.json({ message: "Tokens cleared" });
   } catch (error) {

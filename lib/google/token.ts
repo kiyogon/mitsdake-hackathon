@@ -4,8 +4,6 @@
 
 import { supabaseAdmin } from "@/lib/supabase/server";
 
-const DEFAULT_USER_ID = "00000000-0000-0000-0000-000000000001";
-
 interface TokenData {
   accessToken: string | null;
   refreshToken: string | null;
@@ -23,11 +21,11 @@ interface RefreshResponse {
 /**
  * DBからGoogleトークンを取得
  */
-export async function getGoogleTokens(): Promise<TokenData> {
+export async function getGoogleTokens(userId: string): Promise<TokenData> {
   const { data: user, error } = await supabaseAdmin
     .from("users")
     .select("google_access_token, google_refresh_token, google_token_expires_at")
-    .eq("id", DEFAULT_USER_ID)
+    .eq("id", userId)
     .single();
 
   if (error) {
@@ -60,7 +58,8 @@ export function isTokenExpired(expiresAt: string | null): boolean {
  * リフレッシュトークンを使って新しいアクセストークンを取得
  */
 export async function refreshAccessToken(
-  refreshToken: string
+  refreshToken: string,
+  userId: string
 ): Promise<{ accessToken: string; expiresAt: string } | null> {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
@@ -105,7 +104,7 @@ export async function refreshAccessToken(
         google_token_expires_at: expiresAt,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", DEFAULT_USER_ID);
+      .eq("id", userId);
 
     if (updateError) {
       console.error("Failed to update tokens in DB:", updateError);
@@ -126,8 +125,8 @@ export async function refreshAccessToken(
 /**
  * 有効なアクセストークンを取得（必要に応じてリフレッシュ）
  */
-export async function getValidAccessToken(): Promise<string | null> {
-  const tokens = await getGoogleTokens();
+export async function getValidAccessToken(userId: string): Promise<string | null> {
+  const tokens = await getGoogleTokens(userId);
 
   // アクセストークンがない場合
   if (!tokens.accessToken) {
@@ -150,6 +149,6 @@ export async function getValidAccessToken(): Promise<string | null> {
   }
 
   // リフレッシュを試みる
-  const refreshed = await refreshAccessToken(tokens.refreshToken);
+  const refreshed = await refreshAccessToken(tokens.refreshToken, userId);
   return refreshed?.accessToken || null;
 }

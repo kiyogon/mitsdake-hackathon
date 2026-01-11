@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase/server';
-
-const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
+import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 
 // GET: ナレッジ一覧を取得
 export async function GET(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
     const { searchParams } = new URL(request.url);
@@ -25,7 +27,7 @@ export async function GET(request: NextRequest) {
           )
         )
       `)
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .order('created_at', { ascending: false });
 
     // ステージでフィルタ
@@ -72,6 +74,10 @@ export async function GET(request: NextRequest) {
 
 // POST: ナレッジを作成
 export async function POST(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
     const body = await request.json();
@@ -89,7 +95,7 @@ export async function POST(request: NextRequest) {
     const { data: newItem, error: insertError } = await supabase
       .from('knowledge_items')
       .insert({
-        user_id: DEFAULT_USER_ID,
+        user_id: userId,
         title,
         url: url || null,
         stage: stage || 'trial',

@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase/server';
-
-const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
+import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 
 // GET: メモを取得
-export async function GET() {
-  try {
-    const supabase = supabaseAdmin;
+export async function GET(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
 
-    const { data, error } = await supabase
+  try {
+    const { data, error } = await supabaseAdmin
       .from('memos')
       .select('*')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .single();
 
     if (error) {
@@ -19,7 +19,7 @@ export async function GET() {
       if (error.code === 'PGRST116') {
         return NextResponse.json({
           id: null,
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           sorted: '',
           unsorted: '',
           created_at: null,
@@ -41,39 +41,41 @@ export async function GET() {
 
 // PUT: メモを更新（全体を置き換え）
 export async function PUT(request: NextRequest) {
-  try {
-    const supabase = supabaseAdmin;
-    const body = await request.json();
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
 
+  try {
+    const body = await request.json();
     const { sorted, unsorted } = body;
 
     // 既存のメモを確認
-    const { data: existing } = await supabase
+    const { data: existing } = await supabaseAdmin
       .from('memos')
       .select('id')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .single();
 
     let result;
 
     if (existing) {
       // 更新
-      result = await supabase
+      result = await supabaseAdmin
         .from('memos')
         .update({
           sorted: sorted ?? '',
           unsorted: unsorted ?? '',
           updated_at: new Date().toISOString(),
         })
-        .eq('user_id', DEFAULT_USER_ID)
+        .eq('user_id', userId)
         .select()
         .single();
     } else {
       // 新規作成
-      result = await supabase
+      result = await supabaseAdmin
         .from('memos')
         .insert({
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           sorted: sorted ?? '',
           unsorted: unsorted ?? '',
         })
@@ -97,15 +99,18 @@ export async function PUT(request: NextRequest) {
 
 // PATCH: メモの一部を更新
 export async function PATCH(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
-    const supabase = supabaseAdmin;
     const body = await request.json();
 
     // 既存のメモを取得
-    const { data: existing, error: fetchError } = await supabase
+    const { data: existing, error: fetchError } = await supabaseAdmin
       .from('memos')
       .select('*')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .single();
 
     if (fetchError && fetchError.code !== 'PGRST116') {
@@ -127,18 +132,18 @@ export async function PATCH(request: NextRequest) {
     let result;
 
     if (existing) {
-      result = await supabase
+      result = await supabaseAdmin
         .from('memos')
         .update(updateData)
-        .eq('user_id', DEFAULT_USER_ID)
+        .eq('user_id', userId)
         .select()
         .single();
     } else {
       // 新規作成（PATCHでも作成を許可）
-      result = await supabase
+      result = await supabaseAdmin
         .from('memos')
         .insert({
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           sorted: body.sorted ?? '',
           unsorted: body.unsorted ?? '',
         })

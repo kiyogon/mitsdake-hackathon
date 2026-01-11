@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase/server';
+import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 import { buildNextStepPrompt, TaskForNextStep } from '@/lib/ai/prompts';
 import { parseNextStepResponse, AIParseError } from '@/lib/ai/parser';
 import { callGeminiWithFallback } from '@/lib/ai/client';
-
-const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
 
 /**
  * POST: タスクの次の一手と完了条件を生成
  */
 export async function POST(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
     const body = await request.json();
@@ -28,7 +30,7 @@ export async function POST(request: NextRequest) {
       .from('tasks')
       .select('id, title, next_step, completion_criteria, category, status')
       .eq('id', taskId)
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .single();
 
     if (fetchError || !task) {
@@ -115,6 +117,10 @@ export async function POST(request: NextRequest) {
  * POST /batch: 複数タスクの次の一手を一括生成
  */
 export async function PUT(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
     const body = await request.json();
@@ -132,7 +138,7 @@ export async function PUT(request: NextRequest) {
     const { data: tasks, error: fetchError } = await supabase
       .from('tasks')
       .select('id, title, next_step, completion_criteria, category')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .in('id', taskIds)
       .is('next_step', null); // 次の一手がないタスクのみ
 

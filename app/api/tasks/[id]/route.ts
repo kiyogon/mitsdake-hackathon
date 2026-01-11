@@ -1,9 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase/server";
+import { supabaseAdmin, requireAuth } from "@/lib/supabase/server";
 import { TaskUpdate, CompletedNextStep } from "@/types/database";
-
-// 単一ユーザー前提のユーザーID
-const DEFAULT_USER_ID = "00000000-0000-0000-0000-000000000001";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -14,6 +11,10 @@ interface RouteParams {
  * タスク詳細を取得
  */
 export async function GET(request: NextRequest, context: RouteParams) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const { id } = await context.params;
 
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest, context: RouteParams) {
       .from("tasks")
       .select("*")
       .eq("id", id)
-      .eq("user_id", DEFAULT_USER_ID)
+      .eq("user_id", userId)
       .single();
 
     if (error) {
@@ -53,6 +54,10 @@ export async function GET(request: NextRequest, context: RouteParams) {
  * タスクを更新
  */
 export async function PUT(request: NextRequest, context: RouteParams) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const { id } = await context.params;
     const body = await request.json();
@@ -64,7 +69,7 @@ export async function PUT(request: NextRequest, context: RouteParams) {
         .from("tasks")
         .select("next_step, completed_next_steps")
         .eq("id", id)
-        .eq("user_id", DEFAULT_USER_ID)
+        .eq("user_id", userId)
         .single();
 
       if (fetchError && fetchError.code !== "PGRST116") {
@@ -125,7 +130,7 @@ export async function PUT(request: NextRequest, context: RouteParams) {
       .from("tasks")
       .update(updateData)
       .eq("id", id)
-      .eq("user_id", DEFAULT_USER_ID)
+      .eq("user_id", userId)
       .select()
       .single();
 
@@ -158,6 +163,10 @@ export async function PUT(request: NextRequest, context: RouteParams) {
  * タスクを削除
  */
 export async function DELETE(request: NextRequest, context: RouteParams) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const { id } = await context.params;
 
@@ -165,7 +174,7 @@ export async function DELETE(request: NextRequest, context: RouteParams) {
       .from("tasks")
       .delete()
       .eq("id", id)
-      .eq("user_id", DEFAULT_USER_ID);
+      .eq("user_id", userId);
 
     if (error) {
       console.error("Failed to delete task:", error);

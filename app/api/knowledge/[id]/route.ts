@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase/server';
-
-const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
+import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 
 // GET: ナレッジ詳細を取得
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const { id } = await params;
     const supabase = supabaseAdmin;
@@ -24,7 +26,7 @@ export async function GET(
         )
       `)
       .eq('id', id)
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .single();
 
     if (error) {
@@ -65,6 +67,10 @@ export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const { id } = await params;
     const supabase = supabaseAdmin;
@@ -77,7 +83,7 @@ export async function PUT(
       .from('knowledge_items')
       .select('*')
       .eq('id', id)
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .single();
 
     if (fetchError || !existing) {
@@ -168,6 +174,10 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const { id } = await params;
     const supabase = supabaseAdmin;
@@ -180,7 +190,7 @@ export async function DELETE(
       .from('knowledge_items')
       .delete()
       .eq('id', id)
-      .eq('user_id', DEFAULT_USER_ID);
+      .eq('user_id', userId);
 
     if (error) {
       throw error;

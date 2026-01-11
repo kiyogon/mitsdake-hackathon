@@ -1,18 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase/server';
+import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 import { DEFAULT_TAG_NAMES } from '@/lib/utils/tags';
 
-const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
-
 // GET: タグ一覧を取得
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
 
     const { data, error } = await supabase
       .from('tags')
       .select('*')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .order('name', { ascending: true });
 
     if (error) {
@@ -31,6 +33,10 @@ export async function GET() {
 
 // POST: タグを作成
 export async function POST(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
     const body = await request.json();
@@ -50,7 +56,7 @@ export async function POST(request: NextRequest) {
     const { data: existing } = await supabase
       .from('tags')
       .select('id')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .ilike('name', normalizedName)
       .single();
 
@@ -64,7 +70,7 @@ export async function POST(request: NextRequest) {
     const { data, error } = await supabase
       .from('tags')
       .insert({
-        user_id: DEFAULT_USER_ID,
+        user_id: userId,
         name: normalizedName,
       })
       .select()
@@ -86,6 +92,10 @@ export async function POST(request: NextRequest) {
 
 // DELETE: タグを削除（クエリパラメータでIDを指定）
 export async function DELETE(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
     const { searchParams } = new URL(request.url);
@@ -106,7 +116,7 @@ export async function DELETE(request: NextRequest) {
       .from('tags')
       .delete()
       .eq('id', id)
-      .eq('user_id', DEFAULT_USER_ID);
+      .eq('user_id', userId);
 
     if (error) {
       throw error;
@@ -123,7 +133,11 @@ export async function DELETE(request: NextRequest) {
 }
 
 // PUT: デフォルトタグを初期化
-export async function PUT() {
+export async function PUT(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
 
@@ -131,7 +145,7 @@ export async function PUT() {
     const { data: existingTags } = await supabase
       .from('tags')
       .select('name')
-      .eq('user_id', DEFAULT_USER_ID);
+      .eq('user_id', userId);
 
     const existingNames = existingTags?.map((t) => t.name.toLowerCase()) ?? [];
 
@@ -143,7 +157,7 @@ export async function PUT() {
     if (tagsToAdd.length > 0) {
       const { error } = await supabase.from('tags').insert(
         tagsToAdd.map((name) => ({
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           name,
         }))
       );
@@ -157,7 +171,7 @@ export async function PUT() {
     const { data: allTags } = await supabase
       .from('tags')
       .select('*')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .order('name', { ascending: true });
 
     return NextResponse.json({

@@ -1,5 +1,5 @@
-import { NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 import { selectTodayTasks, TaskWithScore as ScoreInput } from '@/lib/utils/todayScore';
 import { todayString, nowTokyo } from '@/lib/utils/date';
 import { Task, CompletedNextStep, Json } from '@/types/database';
@@ -7,14 +7,16 @@ import { buildNextStepWithHistoryPrompt, TaskForNextStepWithHistory } from '@/li
 import { parseNextStepResponse, AIParseError } from '@/lib/ai/parser';
 import { callGeminiWithFallback } from '@/lib/ai/client';
 
-const DEFAULT_USER_ID = '00000000-0000-0000-0000-000000000001';
-
 /**
  * POST: 今やる3つを再計算
  * タスクのスコアを計算し、上位3つをdaily_focusに保存
  * 選択されたタスクの次の一手を履歴考慮で生成
  */
-export async function POST() {
+export async function POST(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
     const today = todayString();
@@ -24,7 +26,7 @@ export async function POST() {
     const { data: profile } = await supabase
       .from('user_profiles')
       .select('profile_summary')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .single();
 
     const profileSummary = profile?.profile_summary || undefined;
@@ -39,7 +41,7 @@ export async function POST() {
           urgency_score
         )
       `)
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .in('status', ['active', 'someday'])
       .order('created_at', { ascending: false });
 
@@ -71,7 +73,7 @@ export async function POST() {
     const { data: existingFocus } = await supabase
       .from('daily_focus')
       .select('id')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .eq('focus_date', today)
       .single();
 
@@ -91,7 +93,7 @@ export async function POST() {
       await supabase
         .from('daily_focus')
         .insert({
-          user_id: DEFAULT_USER_ID,
+          user_id: userId,
           focus_date: today,
           task_id_1: focusTaskIds[0] || null,
           task_id_2: focusTaskIds[1] || null,
@@ -107,7 +109,7 @@ export async function POST() {
         .upsert(
           {
             task_id: st.task.id,
-            user_id: DEFAULT_USER_ID,
+            user_id: userId,
             priority_score: st.score,
             evaluated_at: new Date().toISOString(),
           },
@@ -204,7 +206,11 @@ export async function POST() {
 /**
  * GET: 現在の今やる3つを取得（スコア情報付き）
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const supabase = supabaseAdmin;
     const today = todayString();
@@ -213,7 +219,7 @@ export async function GET() {
     const { data: focus, error: focusError } = await supabase
       .from('daily_focus')
       .select('*')
-      .eq('user_id', DEFAULT_USER_ID)
+      .eq('user_id', userId)
       .eq('focus_date', today)
       .single();
 

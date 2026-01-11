@@ -1,18 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase/server";
+import { requireAuth } from "@/lib/supabase/server";
 import {
   getTodayEventsFromMultipleCalendars,
   getCalendarList,
 } from "@/lib/google/calendar";
 import { getValidAccessToken } from "@/lib/google/token";
 
-// 単一ユーザー前提のユーザーID
-const DEFAULT_USER_ID = "00000000-0000-0000-0000-000000000001";
-
 export async function GET(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     // 有効なアクセストークンを取得（必要に応じてリフレッシュ）
-    const accessToken = await getValidAccessToken();
+    const accessToken = await getValidAccessToken(userId);
 
     if (!accessToken) {
       console.log("No valid Google access token available, using mock data");
@@ -59,10 +60,14 @@ export async function GET(request: NextRequest) {
 }
 
 // カレンダー一覧取得
-export async function POST() {
+export async function POST(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     // 有効なアクセストークンを取得（必要に応じてリフレッシュ）
-    const accessToken = await getValidAccessToken();
+    const accessToken = await getValidAccessToken(userId);
 
     if (!accessToken) {
       return NextResponse.json(

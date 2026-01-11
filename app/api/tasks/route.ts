@@ -1,12 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase/server";
+import { supabaseAdmin, requireAuth } from "@/lib/supabase/server";
 import { TaskInsert } from "@/types/database";
 import { buildNextStepPrompt, TaskForNextStep } from "@/lib/ai/prompts";
 import { parseNextStepResponse } from "@/lib/ai/parser";
 import { callGeminiWithFallback } from "@/lib/ai/client";
-
-// 単一ユーザー前提のユーザーID
-const DEFAULT_USER_ID = "00000000-0000-0000-0000-000000000001";
 
 /**
  * バックグラウンドで次の一手を生成してDBに保存
@@ -53,6 +50,10 @@ async function generateNextStepAsync(
  *   - status: active | waiting | someday | done (optional, カンマ区切りで複数指定可)
  */
 export async function GET(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const { searchParams } = new URL(request.url);
     const statusParam = searchParams.get("status");
@@ -60,7 +61,7 @@ export async function GET(request: NextRequest) {
     let query = supabaseAdmin
       .from("tasks")
       .select("*")
-      .eq("user_id", DEFAULT_USER_ID)
+      .eq("user_id", userId)
       .order("created_at", { ascending: false });
 
     // ステータスでフィルタリング
@@ -94,6 +95,10 @@ export async function GET(request: NextRequest) {
  * 新規タスクを作成
  */
 export async function POST(request: NextRequest) {
+  const auth = await requireAuth(request);
+  if (auth.error) return auth.error;
+  const userId = auth.userId;
+
   try {
     const body = await request.json();
 
@@ -106,7 +111,7 @@ export async function POST(request: NextRequest) {
     }
 
     const taskData: TaskInsert = {
-      user_id: DEFAULT_USER_ID,
+      user_id: userId,
       title: body.title.trim(),
       status: body.status || "active",
       category: body.category || "その他",
