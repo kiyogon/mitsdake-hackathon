@@ -19,95 +19,96 @@ depends_on:
 - settings (JSON, optional)
 - note: 単一ユーザー利用を前提とし、認証用途の外部ID（Google OAuth）を保持する。
 
-### Task
+### Todo（やること）
 - id, user_id
-- title: タスク名（ユーザーが入力）
-- category: "仕事" / "プライベート" / "その他"（固定3種）
-- status: "active" / "waiting" / "someday" / "done"
-- dueType: "overdue" / "today" / "tomorrow" / "week" / "someday"
-- estimateMin: 見積もり時間（分）
-- priorityScore: 優先度スコア（0-100、今日スコア計算用）
-- completionCriteria: 完了条件（AI生成、手動変更不可）
-- nextStep: 次の一手（AI生成、手動登録不可）
+- title: やることタイトル（ユーザーが入力 or AIが整理提案から抽出）
+- status: "active" / "completed" / "deleted"
+- dueDate: 期限（Date, optional）。メモから自動認識 or 手動設定。任意項目。
+- estimateMin: 見積もり時間（分、optional）
+- nextStep: 次の一手（AI生成）
 - created_at, updated_at
-- completed_at (optional)
-- 不変条件: 親タスク概念は廃止。タスクはフラット構造とする。
-- note: nextStep と completionCriteria は「AIで3つを再提案」実行時にAIが生成する。
+- last_action_at: 最後にアクションがあった日時（自動アーカイブ判定用）
+- completed_at (optional): 完了日時
+- deleted_at (optional): 削除日時
+- 不変条件: 7日間 last_action_at が更新されない場合、自動でアーカイブ（status変更）される。
+- note: nextStep は「AIで整理提案」実行時、または「できた」選択時にAIが生成する。
 
-### TaskScore
-- id, user_id, task_id
-- impact_score (1-5)
-- urgency_score (1-5)
-- priority_score (int)
-- evaluated_at
-- 不変条件: task_id は Task に存在し、user_id が一致する
-- 更新タイミング: ユーザーの明示操作で評価モジュールが再計算する
-
-### Memo
-- sorted: string（整理済みメモ）
-- unsorted: string（未整理メモ）
-- note: 境界マーカーは廃止し、タブで整理済み/未整理を切り替える。
-
-### SortingCandidate
-- id, user_id
-- kind: "task" / "knowledge"
-- title: メモから抽出したテキスト
-- type: "task" / "knowledge"（AIが提案）
-- dueType: "today" / "tomorrow" / "week" / "someday"（タスクの場合）
-- status: "pending" / "applied"
-- created_at, applied_at
-
-### DailyFocus
+### DailyFocus（3つだけ）
 - id, user_id
 - date
-- task_ids[3]（今やる3つ）
-- completed_count (0-3)
-- needs_update: boolean（再計算が必要かどうか）
+- todo_ids[3]（今やる3つ）
 - created_at, updated_at
-- 不変条件: task_ids の要素は Task.user_id と一致し、重複しない
+- 不変条件: todo_ids の要素は Todo.user_id と一致し、重複しない
+- note: AIが「早めに着手すべき」「やりたくなさそう」を優先して選定する。
 
-### KnowledgeItem
+### RawMemo（雑メモ・未整理）
 - id, user_id
-- title: 概要（空の場合はOGPで補完）
-- url: URL（任意）
+- content: string（未整理メモのテキスト）
+- updated_at
+
+### SortingCandidate（AI整理提案の候補）
+- id, user_id
+- original_text: メモから抽出した元テキスト
+- kind: "todo" / "note"（AIが提案した種別）
+- title: 抽出されたタイトル
+- suggested_due_date: 期限（AIが認識した場合、optional）
+- status: "pending" / "applied" / "discarded" / "restored"
+- created_at, applied_at
+
+### Note（ノート）
+- id, user_id
+- content: ノート本文
 - tags[]: タグIDの配列
-- stage: "trial" / "proved"（お試し / 実証済み）
+- pinned: boolean（ピン止め）
 - created_at, updated_at
 
 ### Tag
-- id
+- id, user_id
 - name: タグ名
-- note: デフォルトタグ: コーディング, 画像, 動画, プロンプト, その他AI, 料理, その他
+- note: ユーザーが自由に作成・削除できる
 
-### TodaySchedule（モック用）
+### Archive（アーカイブ）
+- id, user_id
+- todo_id
+- title: やることタイトル（コピー）
+- status: "completed" / "deleted" / "auto_archived"
+- archived_at
+- note: 完了/削除/自動アーカイブされたやることの履歴。アーカイブから履歴削除も可能。
+
+### TodaySchedule（Googleカレンダー連携）
 - time: 時刻（例: "10:00"）
 - title: 予定タイトル
-- note: Googleカレンダー連携のモック表示用
+- note: Googleカレンダーから読み取った今日の予定
 
 ### UserProfile
-- profileMemo: string（自分の情報メモ）
+- id, user_id
+- profileMemo: string（自分の情報メモ: 得意分野、会社タイプ、役割など）
 - profileSummary: string（AI生成の要約）
+- note: 3つだけ選定にプロファイル情報が活用される。
 
 ### AppState（クライアント状態）
-- focusTaskId: 集中モード対象タスクID
+- focusTodoId: 集中モード対象やることID
 - focusTimerRunning: boolean
-- knowledgeTagFilter: タグフィルター
-- knowledgeStageFilter: "all" / "trial" / "proved"（デフォルト: "proved"）
-- memoTab: "sorted" / "unsorted"
-- todayFocusIds: 今やる3つのタスクID配列
-- todayFocusNeedsUpdate: boolean（再計算が必要か）
-- categoryFilter: カテゴリフィルター
-- settingsTab: "memo" / "summary"
+- memoTab: "unsorted" / "todo"
+- noteListVisible: boolean（PC版ノート画面の左一覧表示）
+- settingsTab: "profile" / "summary"
+- deviceType: "pc" / "mobile"
 
 ## 関係性
-- User 1:N Task / KnowledgeItem / DailyFocus
-- Task 1:1 TaskScore（履歴を残す場合は別テーブルを検討）
+- User 1:N Todo / Note / DailyFocus / Archive
 - DailyFocus 1:1 User/Date
-- KnowledgeItem N:N Tag
+- Note N:N Tag
+- Archive 1:1 Todo（履歴として保持）
 
 ## データ整合ルール
-- DailyFocus は status=active のタスクから今日スコアを計算して task_ids を保持する。
-- status=done の Task は completed_at を必須とし、未設定なら保存エラー。
-- Task の nextStep と completionCriteria はAI生成のみ許可し、手動入力は不可。
-- KnowledgeItem の stage は trial から proved への昇格のみ許可（降格なし）。
-- todayFocusNeedsUpdate はタスク完了/追加/削除時に true に設定される。
+- DailyFocus は status=active の Todo から AI が選定して todo_ids を保持する。
+- status=completed/deleted の Todo は completed_at/deleted_at を必須とし、未設定なら保存エラー。
+- Todo の nextStep はAI生成のみ許可し、手動入力は不可。
+- 7日間 last_action_at が更新されない Todo は自動で status="deleted"（自動アーカイブ）となり、Archive に履歴が作成される。
+- Archive からの履歴削除は物理削除（完全削除）。
+
+## 廃止されたエンティティ（旧設計）
+- Task: Todo に統合
+- TaskScore: 廃止（AIプロンプトで選定）
+- KnowledgeItem: Note に統合
+- Memo.sorted/unsorted: RawMemo に統合（やることタブは Todo を直接参照）

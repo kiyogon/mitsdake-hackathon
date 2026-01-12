@@ -11,6 +11,7 @@ depends_on: []
 
 | ファイル | 日時 | 種類 | 優先度 | 概要 |
 |---------|------|------|--------|------|
+| [feedback_2026-01-12-1842.md](./feedback_2026-01-12-1842.md) | 2026-01-12 | improvement | medium | 画面遷移パフォーマンス改善 |
 | [feedback_2026-01-11-2240.md](./feedback_2026-01-11-2240.md) | 2026-01-11 | bug | high | Google OAuth「disallowed_useragent」エラー |
 | [feedback_2026-01-11-2228.md](./feedback_2026-01-11-2228.md) | 2026-01-11 | bug | high | タスクの状態遷移が不正な遷移を許可している |
 

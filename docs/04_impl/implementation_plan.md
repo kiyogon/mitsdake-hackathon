@@ -1613,3 +1613,11 @@ ab9bd74 refactor: rename MITSUDAKE to MITSDAKE
 e5c148d fix: add privacy policy and terms links to login page
 63a0b09 feat: mandatory Google login with multi-user support
 ```
+
+---
+
+## 続き
+
+**新コンセプト（2026-01-12 リファクタリング）の実装計画は以下のドキュメントを参照してください:**
+
+→ [implementation_plan2.md](./implementation_plan2.md)

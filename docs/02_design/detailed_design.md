@@ -13,101 +13,182 @@ depends_on:
 - 書くこと: 実装に必要な具体例（データ形式、サンプル、擬似コード、設定例）。
 - 書かないこと: 非エンジニア向けの説明や意思決定の背景（基本設計書を参照）。
 
-## 4. LLM連携フォーマット設計（詳細）
+## 1. データモデル詳細
 
-### 4.1 tasks.jsonl（エクスポート）例
+### 日付/時刻の変換規約
+- TypeScript側: `Date` オブジェクト（ローカルタイムゾーン）
+- API入出力: ISO8601文字列（例: "2026-01-12T10:00:00Z"）
+- DB: TIMESTAMPTZ（UTC）または DATE（日付のみ）
+- 変換: フロントエンド↔API間でISO8601文字列に変換し、`new Date()`でパース
 
-```json
-{
-  "id": "t_001",
-  "title": "STキックオフMTGの準備",
-  "detail": "X-mobile向けのSTキックオフMTG。アジェンダと想定Q&Aを整理する。",
-  "project": "x_mobile",
-  "category": "core_work",
-  "time_tag": "today",
-  "status": "active",
-  "due_at": "2025-12-01T06:00:00Z",
-  "created_at": "2025-11-28T03:00:00Z",
-  "time_estimate_min": 90,
-  "energy": "high",
-  "tags": ["meeting","prep"],
-  "source": "inbox_901"
+### 1.1 Todo（やること）スキーマ
+
+```typescript
+interface Todo {
+  id: string;
+  user_id: string;
+  title: string;
+  status: 'active' | 'completed' | 'deleted';
+  due_date: Date | null;
+  estimate_min: number | null;
+  next_step: string | null;
+  created_at: Date;
+  updated_at: Date;
+  last_action_at: Date;
+  completed_at: Date | null;
+  deleted_at: Date | null;
 }
 ```
 
-### 4.2 tasks_with_scores JSON（インポート）例
+### 1.2 DailyFocus（3つだけ）スキーマ
 
-```json
+```typescript
+interface DailyFocus {
+  id: string;
+  user_id: string;
+  date: Date; // YYYY-MM-DD
+  todo_ids: [string, string, string];
+  created_at: Date;
+  updated_at: Date;
+}
+```
+
+### 1.3 SortingCandidate（AI整理提案の候補）スキーマ
+
+```typescript
+interface SortingCandidate {
+  id: string;
+  user_id: string;
+  original_text: string;
+  kind: 'todo' | 'note';
+  title: string;
+  suggested_due_date: Date | null;
+  status: 'pending' | 'applied' | 'discarded' | 'restored';
+  created_at: Date;
+  applied_at: Date | null;
+}
+```
+
+### 1.4 Note（ノート）スキーマ
+
+```typescript
+interface Note {
+  id: string;
+  user_id: string;
+  content: string;
+  tagIds: string[]; // タグIDの配列（note_tags中間テーブルで管理）
+  pinned: boolean;
+  created_at: Date;
+  updated_at: Date;
+}
+
+interface Tag {
+  id: string;
+  user_id: string;
+  name: string;
+  created_at: Date;
+}
+```
+
+### 1.5 Archive（アーカイブ）スキーマ
+
+```typescript
+interface Archive {
+  id: string;
+  user_id: string;
+  todo_id: string;
+  title: string;
+  status: 'completed' | 'deleted' | 'auto_archived';
+  archived_at: Date;
+}
+```
+
+## 2. LLM連携設計（詳細）
+
+### 2.1 3つだけ選定プロンプト
+
+```text
+あなたはタスク管理のエキスパートです。GTDとタスク管理の概念に基づき、
+以下のやることリストから「今やるべき3つ」を選んでください。
+
+【選定基準】
+1. 早めに手を付けるべきものを優先
+   - 期限が近いもの
+   - 長期間放置されているもの
+2. ユーザーがやりたくなさそうなものを優先
+   - 億劫そうなタスク
+   - 先延ばしにしがちなタスク
+
+【ユーザープロファイル】
+{profileSummary}
+
+【やることリスト】
+{todoList}
+
+【出力形式】
+JSON形式で3件のtodo_idを返してください。
+{"todo_ids": ["id1", "id2", "id3"]}
+```
+
+### 2.2 次の一手生成プロンプト
+
+```text
+あなたはタスク実行のコーチです。
+以下のやることを始めるための「最初の一手（Baby Step）」を提案してください。
+
+【やること】
+{todoTitle}
+
+【ユーザープロファイル】
+{profileSummary}
+
+【要件】
+- 5分以内で完了できる具体的な行動
+- 道具や場所を明示（例: "Notionを開いて"、"メールアプリで"）
+- 成果物を明示（例: "タイトルを書く"、"1件送る"）
+
+【出力形式】
+{"next_step": "具体的な行動"}
+```
+
+### 2.3 AI整理提案プロンプト
+
+```text
+あなたはメモ整理のエキスパートです。
+以下の雑メモから「やること」と「ノート（知識メモ）」を抽出してください。
+
+【雑メモ】
+{rawMemoContent}
+
+【ユーザープロファイル】
+{profileSummary}
+
+【抽出ルール】
+- やること: 行動を伴うもの、期限があるもの
+- ノート: 知識、参考情報、レシピなど
+- 期限の認識:
+  - "明日" → 翌日の日付
+  - "明後日" → 2日後
+  - "今度の土曜日" → 次の土曜日
+  - "来週" → 来週の月曜日
+  - 認識できない場合は null
+
+【出力形式】
 {
-  "tasks_with_scores": [
+  "candidates": [
     {
-      "id": "t_001",
-      "is_two_minute": false,
-      "impact_score": 5,
-      "urgency_score": 4,
-      "dislike_score": 5,
-      "focus_needed": "high",
-      "priority_score": 20
-    },
-    {
-      "id": "t_002",
-      "is_two_minute": false,
-      "impact_score": 4,
-      "urgency_score": 3,
-      "dislike_score": 3,
-      "focus_needed": "high",
-      "priority_score": 17
+      "original_text": "元のテキスト",
+      "kind": "todo" | "note",
+      "title": "抽出されたタイトル",
+      "suggested_due_date": "YYYY-MM-DD" | null
     }
   ]
 }
 ```
 
-## 5. ロジック設計（詳細）
+## 3. API設計（詳細）
 
-### 5.0 自然言語解析ロジック（実装例）
-
-```javascript
-function parseNaturalLanguage(text) {
-  const patterns = {
-    due: /(明日|今週|来週|今月)まで/,
-    time: /(\d+)分|(\d+)h|(\d+)時間/,
-    project: /(バンダイ|X-mobile|SeeD|EGOS)/i
-  };
-  
-  return {
-    due_at: extractDate(text, patterns.due),
-    time_estimate_min: extractTime(text, patterns.time),
-    project: extractProject(text, patterns.project)
-  };
-}
-```
-
-```javascript
-function getSmartDefaults(hour) {
-  if (hour >= 6 && hour < 9) {
-    return { time_tag: 'today', category: 'core_work' };
-  } else if (hour >= 18) {
-    return { time_tag: 'this_week', category: 'life' };
-  }
-  return { time_tag: 'today', category: lastUsedCategory };
-}
-```
-
-## 7. インタラクション設計（詳細）
-
-### 7.2 アニメーション
-
-```css
-@keyframes complete {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.2); }
-  100% { transform: scale(0); opacity: 0; }
-}
-```
-
-## 8. API設計（詳細）
-
-### 8.2 レスポンス形式
+### 3.1 レスポンス形式
 
 **成功レスポンス**
 ```json
@@ -115,7 +196,7 @@ function getSmartDefaults(hour) {
   "success": true,
   "data": { ... },
   "meta": {
-    "timestamp": "2025-12-01T06:00:00Z",
+    "timestamp": "2026-01-12T10:00:00Z",
     "version": "1.0.0"
   }
 }
@@ -133,181 +214,381 @@ function getSmartDefaults(hour) {
 }
 ```
 
-## 9. 状態管理設計（詳細）
+### 3.2 やること一覧取得
 
-### 9.1 クライアント側状態管理（例）
+**Request**
+```
+GET /api/todos?status=active
+```
+
+**Response**
+```json
+{
+  "success": true,
+  "data": {
+    "todos": [
+      {
+        "id": "todo-001",
+        "title": "明後日の面接に備えて履歴書の更新",
+        "status": "active",
+        "due_date": "2026-01-14",
+        "estimate_min": 30,
+        "next_step": "Notionを開いて題名を書く",
+        "last_action_at": "2026-01-12T08:00:00Z"
+      }
+    ]
+  }
+}
+```
+
+### 3.3 3つだけ再選定
+
+**Request**
+```
+POST /api/daily-focus/regenerate
+```
+
+**Response**
+```json
+{
+  "success": true,
+  "data": {
+    "daily_focus": {
+      "id": "focus-001",
+      "date": "2026-01-12",
+      "todo_ids": ["todo-001", "todo-002", "todo-003"],
+      "todos": [
+        {
+          "id": "todo-001",
+          "title": "明後日の面接に備えて履歴書の更新",
+          "next_step": "Notionを開いて題名を書く",
+          "due_date": "2026-01-14"
+        }
+      ]
+    }
+  }
+}
+```
+
+### 3.4 AI整理提案実行
+
+**Request**
+```
+POST /api/memo/sort
+Content-Type: application/json
+
+{
+  "content": "会社AのMTGの準備\n明後日の面接に備えて履歴書の更新\n豚角煮のレシピ https://..."
+}
+```
+
+**Response**
+```json
+{
+  "success": true,
+  "data": {
+    "candidates": [
+      {
+        "id": "cand-001",
+        "original_text": "会社AのMTGの準備",
+        "kind": "todo",
+        "title": "会社AのMTGの準備",
+        "suggested_due_date": null,
+        "status": "pending"
+      },
+      {
+        "id": "cand-002",
+        "original_text": "明後日の面接に備えて履歴書の更新",
+        "kind": "todo",
+        "title": "面接に備えて履歴書の更新",
+        "suggested_due_date": "2026-01-14",
+        "status": "pending"
+      },
+      {
+        "id": "cand-003",
+        "original_text": "豚角煮のレシピ https://...",
+        "kind": "note",
+        "title": "豚角煮のレシピ",
+        "suggested_due_date": null,
+        "status": "pending"
+      }
+    ]
+  }
+}
+```
+
+### 3.5 次の一手生成
+
+**Request**
+```
+POST /api/internal/generate-next-step
+Content-Type: application/json
+
+{
+  "todo_id": "todo-001",
+  "title": "明後日の面接に備えて履歴書の更新"
+}
+```
+
+**Response**
+```json
+{
+  "success": true,
+  "data": {
+    "next_step": "Notionを開いて「履歴書更新」のページを作成し、タイトルを入力する"
+  }
+}
+```
+
+## 4. 状態管理設計（詳細）
+
+### 4.1 クライアント側状態管理（Zustand）
 
 ```typescript
 interface AppState {
-  // 認証
-  auth: {
-    user: User | null;
-    isAuthenticated: boolean;
-    token: string | null;
-  };
-  
   // UI状態
   ui: {
     isLoading: boolean;
-    activeTab: 'today' | 'two_minute' | 'inbox';
-    inputMode: 'text' | 'voice';
-    theme: 'light' | 'dark';
+    activeTab: 'memo' | 'notes' | 'settings';
+    memoTab: 'unsorted' | 'todo';
+    deviceType: 'pc' | 'mobile';
+    noteListVisible: boolean; // PC版ノート画面の左一覧表示
   };
   
-  // データ
-  inbox: {
-    items: InboxItem[];
+  // 集中モード
+  focus: {
+    todoId: string | null;
+    timerRunning: boolean;
+  };
+  
+  // やること
+  todos: {
+    items: Todo[];
+    isLoading: boolean;
+  };
+  
+  // 3つだけ
+  dailyFocus: {
+    todoIds: string[];
+    isLoading: boolean;
+    lastUpdated: Date | null;
+  };
+  
+  // 雑メモ
+  memo: {
+    content: string;
+    candidates: SortingCandidate[];
     isProcessing: boolean;
   };
   
-  tasks: {
-    items: Task[];
-    scores: Map<string, TaskScore>;
-    todaysMITs: string[]; // Task IDs
-    lastEvaluated: Date | null;
+  // ノート
+  notes: {
+    items: Note[];
+    selectedId: string | null;
+    isLoading: boolean;
   };
   
+  // カレンダー
   calendar: {
-    events: ScheduleEvent[];
-    syncStatus: 'idle' | 'syncing' | 'error';
+    events: CalendarEvent[];
+    lastFetched: Date | null;
+  };
+  
+  // プロファイル
+  profile: {
+    profileMemo: string;
+    profileSummary: string;
   };
 }
 ```
 
-### 9.2 ローカルストレージ活用（例）
+### 4.2 React Query キー設計
 
 ```typescript
-// オフライン対応のためのキャッシュ戦略
-const cacheStrategy = {
-  // 永続化するデータ
-  persist: ['auth.token', 'ui.theme', 'tasks.scores'],
-  
-  // セッション限定
-  session: ['ui.activeTab', 'inbox.items'],
-  
-  // キャッシュ期限
-  ttl: {
-    'calendar.events': 3600, // 1時間
-    'tasks.scores': 86400,   // 24時間
-  }
+const queryKeys = {
+  todos: ['todos'] as const,
+  todo: (id: string) => ['todos', id] as const,
+  dailyFocus: ['daily-focus'] as const,
+  memo: ['memo'] as const,
+  notes: ['notes'] as const,
+  note: (id: string) => ['notes', id] as const,
+  calendar: ['calendar'] as const,
+  profile: ['profile'] as const,
+  archives: ['archives'] as const,
 };
 ```
 
-## 10. パフォーマンス最適化（詳細）
+## 5. 完了/削除/自動アーカイブ設計（詳細）
 
-### 10.1 レンダリング最適化（例）
+### 5.0 完了/削除フローの不変条件
 
-```typescript
-// 仮想スクロール実装
-const VirtualTaskList = () => {
-  return (
-    <VirtualList
-      height={600}
-      itemCount={tasks.length}
-      itemSize={80}
-      renderItem={({ index, style }) => (
-        <TaskCard key={tasks[index].id} task={tasks[index]} style={style} />
-      )}
-    />
-  );
-};
-
-// メモ化による再レンダリング防止
-const TaskCard = React.memo(({ task, onComplete }) => {
-  // レンダリングロジック
-}, (prevProps, nextProps) => {
-  return prevProps.task.id === nextProps.task.id &&
-         prevProps.task.status === nextProps.task.status;
-});
-```
-
-### 10.2 データ取得最適化（例）
+ドメインモデルの不変条件「status=completed/deletedならcompleted_at/deleted_atは必須」を満たすため、ステータス変更時に必ずタイムスタンプを設定する。
 
 ```typescript
-// React Query による自動キャッシュ
-const useTasks = () => {
-  return useQuery({
-    queryKey: ['tasks'],
-    queryFn: fetcher,
-    staleTime: 60000, // 1分間は再取得しない
-    refetchOnWindowFocus: false,
+// 完了処理（おしまい / 右スワイプ）
+async function completeTodo(todoId: string): Promise<void> {
+  const now = new Date();
+  await db.todos.update({
+    where: { id: todoId },
+    data: {
+      status: 'completed',
+      completed_at: now,  // 必須で設定
+      last_action_at: now,
+      updated_at: now,
+    },
   });
-};
-
-// 楽観的UI更新
-const completeTask = async (taskId: string) => {
-  const queryClient = useQueryClient();
-  queryClient.setQueryData<Task[]>(['tasks'], (tasks = []) =>
-    tasks.map(t => t.id === taskId ? { ...t, status: 'done' } : t)
-  );
-
-  // バックグラウンドでAPI実行
-  await api.completeTask(taskId);
-
-  // 最新データで同期
-  await queryClient.invalidateQueries({ queryKey: ['tasks'] });
-};
-```
-
-## 11. エラーハンドリング設計（詳細）
-
-### 11.1 エラー分類と対応（例）
-
-```typescript
-enum ErrorType {
-  NETWORK_ERROR = 'NETWORK_ERROR',
-  AUTH_ERROR = 'AUTH_ERROR',
-  VALIDATION_ERROR = 'VALIDATION_ERROR',
-  QUOTA_EXCEEDED = 'QUOTA_EXCEEDED',
-  SERVER_ERROR = 'SERVER_ERROR',
+  
+  // アーカイブ作成
+  const todo = await db.todos.findUnique({ where: { id: todoId } });
+  await db.archives.create({
+    data: {
+      user_id: todo.user_id,
+      todo_id: todoId,
+      title: todo.title,
+      status: 'completed',
+      archived_at: now,
+    },
+  });
 }
 
-const errorHandlers: Record<ErrorType, (error: AppError) => void> = {
-  [ErrorType.NETWORK_ERROR]: (error) => {
-    // オフラインモードに切り替え
-    enableOfflineMode();
-    showToast('オフラインモードで動作中', 'info');
-  },
+// 削除処理（左スワイプ）
+async function deleteTodo(todoId: string): Promise<void> {
+  const now = new Date();
+  await db.todos.update({
+    where: { id: todoId },
+    data: {
+      status: 'deleted',
+      deleted_at: now,  // 必須で設定
+      last_action_at: now,
+      updated_at: now,
+    },
+  });
   
-  [ErrorType.AUTH_ERROR]: (error) => {
-    // 再認証を促す
-    redirectToLogin();
-  },
-  
-  [ErrorType.QUOTA_EXCEEDED]: (error) => {
-    // Gemini API制限の場合
-    showToast('API制限に達しました。手動評価をご利用ください', 'warning');
-    enableManualEvaluation();
-  },
-};
+  // アーカイブ作成
+  const todo = await db.todos.findUnique({ where: { id: todoId } });
+  await db.archives.create({
+    data: {
+      user_id: todo.user_id,
+      todo_id: todoId,
+      title: todo.title,
+      status: 'deleted',
+      archived_at: now,
+    },
+  });
+}
 ```
 
-### 11.2 リトライ戦略（例）
+### 5.1 自動アーカイブ判定ロジック
 
 ```typescript
-const retryWithExponentialBackoff = async (
-  fn: () => Promise<any>,
-  maxRetries = 3
-) => {
-  let lastError;
+async function checkAutoArchive(userId: string): Promise<void> {
+  const sevenDaysAgo = new Date();
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
   
-  for (let i = 0; i < maxRetries; i++) {
-    try {
-      return await fn();
-    } catch (error) {
-      lastError = error;
-      const delay = Math.min(1000 * Math.pow(2, i), 10000);
-      await new Promise(resolve => setTimeout(resolve, delay));
-    }
+  const staleTodos = await db.todos.findMany({
+    where: {
+      user_id: userId,
+      status: 'active',
+      last_action_at: { lt: sevenDaysAgo },
+    },
+  });
+  
+  for (const todo of staleTodos) {
+    // ステータス更新
+    await db.todos.update({
+      where: { id: todo.id },
+      data: {
+        status: 'deleted',
+        deleted_at: new Date(),
+      },
+    });
+    
+    // アーカイブ作成
+    await db.archives.create({
+      data: {
+        user_id: userId,
+        todo_id: todo.id,
+        title: todo.title,
+        status: 'auto_archived',
+        archived_at: new Date(),
+      },
+    });
   }
-  
-  throw lastError;
+}
+```
+
+### 5.2 アクション時のlast_action_at更新
+
+```typescript
+async function updateLastAction(todoId: string): Promise<void> {
+  await db.todos.update({
+    where: { id: todoId },
+    data: {
+      last_action_at: new Date(),
+      updated_at: new Date(),
+    },
+  });
+}
+
+// 呼び出し箇所
+// - 集中モード開始時
+// - 「できた」選択時
+// - 「おしまい」選択時
+// - 「あとで」選択時
+// - やること編集時
+// - 3つだけへの選定時
+```
+
+## 6. インタラクション設計（詳細）
+
+### 6.1 スワイプ操作
+
+```typescript
+interface SwipeConfig {
+  threshold: 50; // px
+  velocityThreshold: 0.3; // px/ms
+  hapticFeedback: true;
+}
+
+// 集中モードでのスワイプ
+const focusModeSwipe = {
+  right: 'complete', // おしまい
+  left: 'delete',    // 削除
+};
+
+// AI整理提案でのスワイプ
+const sortingCandidateSwipe = {
+  right: 'apply',    // やる / ノート行き
+  left: 'discard',   // 捨てる
 };
 ```
 
-## 12. PWA実装詳細
+### 6.2 アニメーション
 
-### 12.1 Service Worker
+```css
+/* カード完了時 */
+@keyframes complete {
+  0% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.05); }
+  100% { transform: scale(0.95); opacity: 0; }
+}
+
+/* スワイプ時 */
+@keyframes swipeOut {
+  0% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(100%); opacity: 0; }
+}
+
+/* 集中モード開始時 */
+@keyframes focusEnter {
+  0% { transform: scale(0.9); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+```
+
+## 7. PWA実装詳細
+
+### 7.1 Service Worker
 
 ```javascript
 // sw.js
@@ -345,17 +626,17 @@ self.addEventListener('fetch', event => {
 });
 ```
 
-### 12.2 Web App Manifest
+### 7.2 Web App Manifest
 
 ```json
 {
-  "name": "MITSDAKE - GTDタスク管理",
+  "name": "MITSDAKE - やること推進ツール",
   "short_name": "MITSDAKE",
-  "description": "AIが優先順位を決めるGTDタスク管理アプリ",
+  "description": "タスクを管理しない、やること推進ツール",
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#4A90E2",
-  "background_color": "#ffffff",
+  "theme_color": "#C4785C",
+  "background_color": "#FAF8F5",
   "orientation": "portrait",
   "icons": [
     {
@@ -369,317 +650,233 @@ self.addEventListener('fetch', event => {
       "sizes": "512x512",
       "type": "image/png"
     }
-  ],
-  "shortcuts": [
-    {
-      "name": "インボックス追加",
-      "url": "/?action=add_inbox",
-      "icons": [{ "src": "/icons/add.png", "sizes": "96x96" }]
-    },
-    {
-      "name": "今日の3つ",
-      "url": "/?view=today",
-      "icons": [{ "src": "/icons/today.png", "sizes": "96x96" }]
-    }
   ]
 }
 ```
 
-## 13. セキュリティ設計（詳細）
+## 8. テスト設計（詳細）
 
-### 13.1 認証・認可（例）
-
-```typescript
-// JWT検証ミドルウェア
-const verifyToken = async (req: Request, res: Response, next: NextFunction) => {
-  const token = req.headers.authorization?.split(' ')[1];
-  
-  if (!token) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-  
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.userId = decoded.userId;
-    next();
-  } catch (error) {
-    return res.status(403).json({ error: 'Invalid token' });
-  }
-};
-
-// レート制限
-const rateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15分
-  max: 100, // 最大100リクエスト
-  message: 'Too many requests',
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-```
-
-### 13.2 データ保護（例）
+### 8.1 ユニットテスト例
 
 ```typescript
-// 暗号化設定
-const encryptionConfig = {
-  algorithm: 'aes-256-gcm',
-  saltLength: 32,
-  tagLength: 16,
-  iterations: 100000,
-};
-
-// 個人情報の暗号化
-const encryptPII = (data: string): EncryptedData => {
-  const salt = crypto.randomBytes(encryptionConfig.saltLength);
-  const key = crypto.pbkdf2Sync(
-    process.env.ENCRYPTION_KEY,
-    salt,
-    encryptionConfig.iterations,
-    32,
-    'sha256'
-  );
-  
-  const cipher = crypto.createCipheriv(
-    encryptionConfig.algorithm,
-    key,
-    salt.slice(0, 16)
-  );
-  
-  let encrypted = cipher.update(data, 'utf8', 'hex');
-  encrypted += cipher.final('hex');
-  
-  return {
-    encrypted,
-    salt: salt.toString('hex'),
-    tag: cipher.getAuthTag().toString('hex'),
-  };
-};
-```
-
-## 14. デプロイメント設計（詳細）
-
-### 14.1 インフラ構成（例）
-
-```yaml
-# docker-compose.yml
-version: '3.8'
-services:
-  frontend:
-    build: ./frontend
-    ports:
-      - "3000:3000"
-    environment:
-      - REACT_APP_API_URL=http://backend:8080
-    depends_on:
-      - backend
-  
-  backend:
-    build: ./backend
-    ports:
-      - "8080:8080"
-    environment:
-      - DATABASE_URL=postgresql://user:pass@db:5432/mitsdake
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
-      - JWT_SECRET=${JWT_SECRET}
-    depends_on:
-      - db
-      - redis
-  
-  db:
-    image: postgres:15
-    environment:
-      - POSTGRES_DB=mitsdake
-      - POSTGRES_USER=user
-      - POSTGRES_PASSWORD=pass
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-  
-  redis:
-    image: redis:7
-    ports:
-      - "6379:6379"
-
-volumes:
-  postgres_data:
-```
-
-### 14.2 CI/CD パイプライン（例）
-
-```yaml
-# .github/workflows/deploy.yml
-name: Deploy to Production
-
-on:
-  push:
-    branches: [main]
-
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: '22.21.1'
-      - run: npm ci
-      - run: npm test
-      - run: npm run lint
-  
-  deploy:
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - name: Build and Deploy
-        run: |
-          docker build -t mitsdake:${{ github.sha }} .
-          docker push registry.example.com/mitsdake:${{ github.sha }}
-          kubectl set image deployment/mitsdake app=registry.example.com/mitsdake:${{ github.sha }}
-```
-
-## 15. テスト戦略（詳細）
-
-### 15.1 ユニットテスト（例）
-
-```typescript
-// タスク優先度計算のテスト
-describe('TaskPriorityCalculator', () => {
-  it('should prioritize high dislike score tasks for frog slot', () => {
-    const tasks = [
-      { id: 't1', dislike_score: 5, priority_score: 15 },
-      { id: 't2', dislike_score: 2, priority_score: 20 },
-    ];
+describe('Auto Archive Logic', () => {
+  it('should archive todos inactive for 7+ days', async () => {
+    const todo = await createTodo({
+      title: 'Old task',
+      last_action_at: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000), // 8日前
+    });
     
-    const result = selectTodaysMITs(tasks);
-    expect(result[0]).toBe('t1'); // カエル枠
+    await checkAutoArchive(userId);
+    
+    const updated = await getTodo(todo.id);
+    expect(updated.status).toBe('deleted');
+    
+    const archive = await getArchive(todo.id);
+    expect(archive.status).toBe('auto_archived');
   });
   
-  it('should handle empty task list gracefully', () => {
-    const result = selectTodaysMITs([]);
-    expect(result).toEqual([]);
+  it('should not archive todos with recent action', async () => {
+    const todo = await createTodo({
+      title: 'Recent task',
+      last_action_at: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000), // 3日前
+    });
+    
+    await checkAutoArchive(userId);
+    
+    const updated = await getTodo(todo.id);
+    expect(updated.status).toBe('active');
+  });
+});
+
+describe('Due Date Recognition', () => {
+  it('should recognize "明後日"', () => {
+    const today = new Date('2026-01-12');
+    const result = recognizeDueDate('明後日の面接', today);
+    expect(result).toEqual(new Date('2026-01-14'));
+  });
+  
+  it('should recognize "今度の土曜日"', () => {
+    const today = new Date('2026-01-12'); // 月曜日
+    const result = recognizeDueDate('今度の土曜日のイベント', today);
+    expect(result).toEqual(new Date('2026-01-17')); // 次の土曜日
+  });
+  
+  it('should return null for unrecognized dates', () => {
+    const today = new Date('2026-01-12');
+    const result = recognizeDueDate('豚角煮のレシピ', today);
+    expect(result).toBeNull();
   });
 });
 ```
 
-### 15.2 E2Eテスト（例）
+### 8.2 E2Eテスト例
 
 ```typescript
 // Playwright による E2E テスト
 test('complete task workflow', async ({ page }) => {
-  // インボックス追加
+  // 雑メモ入力
   await page.goto('/');
-  await page.fill('[placeholder="今すぐメモ..."]', 'テストタスク');
-  await page.press('[placeholder="今すぐメモ..."]', 'Enter');
+  await page.click('[data-testid="memo-tab"]');
+  await page.fill('[data-testid="memo-textarea"]', '明後日の面接準備');
   
-  // インボックス処理
-  await page.click('[data-testid="inbox-tab"]');
-  await page.locator('[data-testid="inbox-item"]').swipe({ direction: 'right' });
+  // AI整理提案
+  await page.click('[data-testid="sort-button"]');
+  await page.waitForSelector('[data-testid="candidate-item"]');
   
-  // タスク完了
-  await page.click('[data-testid="today-tab"]');
-  await page.locator('[data-testid="task-card"]').press('Space', { delay: 1000 });
+  // やること化（右スワイプ）
+  await page.locator('[data-testid="candidate-item"]').swipe({ direction: 'right' });
   
-  // 完了確認
-  await expect(page.locator('[data-testid="completed-count"]')).toHaveText('1');
+  // 3つだけ画面へ
+  await page.click('[data-testid="logo"]');
+  await page.waitForSelector('[data-testid="focus-card"]');
+  
+  // 集中モードへ
+  await page.click('[data-testid="focus-button"]');
+  await page.waitForSelector('[data-testid="focus-mode"]');
+  
+  // 「できた」→「おしまい」
+  await page.click('[data-testid="done-button"]');
+  await page.locator('[data-testid="focus-mode"]').swipe({ direction: 'right' });
+  
+  // アーカイブ確認
+  await page.click('[data-testid="settings-tab"]');
+  await page.click('[data-testid="archive-button"]');
+  await expect(page.locator('[data-testid="archive-item"]')).toBeVisible();
 });
 ```
 
-## 16. 監視・ログ設計（詳細）
+## 9. データベース設計詳細
 
-### 16.1 アプリケーションログ（例）
-
-```typescript
-// ログレベル定義
-enum LogLevel {
-  ERROR = 0,
-  WARN = 1,
-  INFO = 2,
-  DEBUG = 3,
-}
-
-// 構造化ログ
-const logger = {
-  error: (message: string, context?: any) => {
-    console.error(JSON.stringify({
-      level: 'ERROR',
-      timestamp: new Date().toISOString(),
-      message,
-      context,
-      stack: new Error().stack,
-    }));
-  },
-  
-  info: (event: string, properties?: any) => {
-    console.log(JSON.stringify({
-      level: 'INFO',
-      timestamp: new Date().toISOString(),
-      event,
-      properties,
-    }));
-  },
-};
-```
-
-### 16.2 メトリクス収集（例）
-
-```typescript
-// パフォーマンスメトリクス
-const metrics = {
-  // API応答時間
-  apiResponseTime: new Histogram({
-    name: 'api_response_time',
-    help: 'API response time in milliseconds',
-    labelNames: ['endpoint', 'method'],
-  }),
-  
-  // タスク完了数
-  taskCompletions: new Counter({
-    name: 'task_completions_total',
-    help: 'Total number of completed tasks',
-    labelNames: ['category', 'project'],
-  }),
-  
-  // Gemini API使用量
-  geminiApiCalls: new Counter({
-    name: 'gemini_api_calls_total',
-    help: 'Total Gemini API calls',
-    labelNames: ['type', 'status'],
-  }),
-};
-```
-
-## 17. データベース設計詳細
-
-### 17.1 インデックス設計（例）
+### 9.1 テーブル定義（SQL）
 
 ```sql
--- パフォーマンス最適化のためのインデックス
-CREATE INDEX idx_tasks_user_status ON tasks(user_id, status);
-CREATE INDEX idx_tasks_time_tag ON tasks(time_tag) WHERE status IN ('active', 'waiting', 'someday');
-CREATE INDEX idx_inbox_user_created ON inbox_items(user_id, created_at DESC);
-CREATE INDEX idx_scores_task_evaluated ON task_scores(task_id, evaluated_at DESC);
+-- やこと
+CREATE TABLE todos (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'deleted')),
+  due_date DATE,
+  estimate_min INTEGER,
+  next_step TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_action_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  completed_at TIMESTAMPTZ,
+  deleted_at TIMESTAMPTZ
+);
+
+CREATE INDEX idx_todos_user_status ON todos(user_id, status);
+CREATE INDEX idx_todos_last_action ON todos(user_id, last_action_at);
+
+-- 3つだけ
+CREATE TABLE daily_focus (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date DATE NOT NULL,
+  todo_ids UUID[] NOT NULL CHECK (array_length(todo_ids, 1) = 3),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(user_id, date)
+);
+
+-- ノート
+CREATE TABLE notes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  content TEXT NOT NULL DEFAULT '',
+  pinned BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- タグはnote_tags中間テーブルで管理
+
+CREATE INDEX idx_notes_user ON notes(user_id);
+CREATE INDEX idx_notes_pinned ON notes(user_id, pinned DESC, updated_at DESC);
+
+-- アーカイブ
+CREATE TABLE archives (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  todo_id UUID NOT NULL,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('completed', 'deleted', 'auto_archived')),
+  archived_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_archives_user ON archives(user_id, archived_at DESC);
+
+-- 雑メモ（未整理）
+CREATE TABLE raw_memos (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  content TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- AI整理提案の候補
+CREATE TABLE sorting_candidates (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  original_text TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('todo', 'note')),
+  title TEXT NOT NULL,
+  suggested_due_date DATE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'applied', 'discarded', 'restored')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  applied_at TIMESTAMPTZ
+);
+
+CREATE INDEX idx_sorting_candidates_user ON sorting_candidates(user_id, status);
+
+-- タグ
+CREATE TABLE tags (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(user_id, name)
+);
+
+CREATE INDEX idx_tags_user ON tags(user_id);
+
+-- ノートとタグの中間テーブル
+CREATE TABLE note_tags (
+  note_id UUID NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  tag_id UUID NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+  PRIMARY KEY (note_id, tag_id)
+);
+
+-- ユーザープロファイル
+CREATE TABLE user_profiles (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  profile_memo TEXT NOT NULL DEFAULT '',
+  profile_summary TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 ```
 
-### 17.2 マイグレーション戦略（例）
+### 9.2 RLS（Row Level Security）ポリシー
 
-```typescript
-// Knex.js マイグレーション例
-exports.up = function(knex) {
-  return knex.schema
-    .createTable('tasks', table => {
-      table.uuid('id').primary().defaultTo(knex.raw('gen_random_uuid()'));
-      table.uuid('user_id').notNullable();
-      table.string('title', 255).notNullable();
-      table.text('detail');
-      table.enum('status', ['active', 'waiting', 'someday', 'done']).defaultTo('active');
-      table.timestamps(true, true);
-      
-      table.foreign('user_id').references('users.id').onDelete('CASCADE');
-    });
-};
+```sql
+-- todos テーブル
+ALTER TABLE todos ENABLE ROW LEVEL SECURITY;
 
-exports.down = function(knex) {
-  return knex.schema.dropTable('tasks');
-};
+CREATE POLICY "Users can view own todos"
+  ON todos FOR SELECT
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can insert own todos"
+  ON todos FOR INSERT
+  WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Users can update own todos"
+  ON todos FOR UPDATE
+  USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can delete own todos"
+  ON todos FOR DELETE
+  USING (auth.uid() = user_id);
 ```
