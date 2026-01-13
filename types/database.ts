@@ -363,6 +363,187 @@ export type Database = {
         }
         Relationships: []
       }
+      // Phase 2: 新しいテーブル
+      todos: {
+        Row: {
+          id: string
+          user_id: string
+          title: string
+          status: string
+          due_date: string | null
+          next_step: string | null
+          elapsed_seconds: number
+          created_at: string
+          updated_at: string
+          last_action_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          title: string
+          status?: string
+          due_date?: string | null
+          next_step?: string | null
+          elapsed_seconds?: number
+          created_at?: string
+          updated_at?: string
+          last_action_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          title?: string
+          status?: string
+          due_date?: string | null
+          next_step?: string | null
+          elapsed_seconds?: number
+          created_at?: string
+          updated_at?: string
+          last_action_at?: string
+        }
+        Relationships: []
+      }
+      daily_focus_v2: {
+        Row: {
+          id: string
+          user_id: string
+          date: string
+          todo_ids: string[]
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          date: string
+          todo_ids?: string[]
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          date?: string
+          todo_ids?: string[]
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      sorting_candidates_v2: {
+        Row: {
+          id: string
+          user_id: string
+          session_id: string | null
+          original_text: string
+          kind: string
+          title: string
+          suggested_due_date: string | null
+          status: string
+          created_at: string
+          applied_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          session_id?: string | null
+          original_text: string
+          kind: string
+          title: string
+          suggested_due_date?: string | null
+          status?: string
+          created_at?: string
+          applied_at?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          session_id?: string | null
+          original_text?: string
+          kind?: string
+          title?: string
+          suggested_due_date?: string | null
+          status?: string
+          created_at?: string
+          applied_at?: string | null
+        }
+        Relationships: []
+      }
+      notes: {
+        Row: {
+          id: string
+          user_id: string
+          content: string
+          pinned: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          content: string
+          pinned?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          content?: string
+          pinned?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      raw_memos: {
+        Row: {
+          id: string
+          user_id: string
+          content: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          content?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          content?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      archives: {
+        Row: {
+          id: string
+          user_id: string
+          todo_id: string
+          title: string
+          status: string
+          archived_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          todo_id: string
+          title: string
+          status?: string
+          archived_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          todo_id?: string
+          title?: string
+          status?: string
+          archived_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -403,3 +584,128 @@ export interface CompletedNextStep {
   step: string
   completed_at: string
 }
+
+// ============================================
+// Phase 2: New Types (todos, notes, archives)
+// ============================================
+
+// Todo (新コンセプト: やること)
+export interface Todo {
+  id: string
+  user_id: string
+  title: string
+  status: 'active' | 'waiting' | 'completed' | 'deleted'
+  due_date: string | null
+  estimate_min: number | null
+  next_step: string | null
+  elapsed_seconds: number // Phase 3追加: 累計経過時間（秒）
+  created_at: string
+  updated_at: string
+  last_action_at: string
+  completed_at: string | null
+  deleted_at: string | null
+}
+
+export interface TodoInsert {
+  id?: string
+  user_id: string
+  title: string
+  status?: 'active' | 'completed' | 'deleted'
+  due_date?: string | null
+  estimate_min?: number | null
+  next_step?: string | null
+}
+
+export interface TodoUpdate {
+  title?: string
+  status?: 'active' | 'completed' | 'deleted'
+  due_date?: string | null
+  estimate_min?: number | null
+  next_step?: string | null
+  last_action_at?: string
+  completed_at?: string | null
+  deleted_at?: string | null
+}
+
+// DailyFocusV2 (新コンセプト: 3つだけ)
+export interface DailyFocusV2 {
+  id: string
+  user_id: string
+  focus_date: string
+  todo_ids: string[]
+  completed_count: number
+  created_at: string
+  updated_at: string
+}
+
+// Note (新コンセプト: ノート)
+export interface Note {
+  id: string
+  user_id: string
+  content: string
+  pinned: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface NoteInsert {
+  id?: string
+  user_id: string
+  content: string
+  pinned?: boolean
+}
+
+export interface NoteUpdate {
+  content?: string
+  pinned?: boolean
+}
+
+// RawMemo (新コンセプト: 雑メモ)
+export interface RawMemo {
+  id: string
+  user_id: string
+  content: string
+  updated_at: string
+}
+
+// Archive (新コンセプト: アーカイブ)
+export interface Archive {
+  id: string
+  user_id: string
+  todo_id: string
+  title: string
+  status: 'completed' | 'deleted' | 'auto_archived'
+  archived_at: string
+}
+
+// SortingCandidateV2 (新コンセプト: 整理候補)
+export interface SortingCandidateV2 {
+  id: string
+  user_id: string
+  session_id: string | null // Phase 3追加: AI整理セッションID
+  original_text: string
+  kind: 'todo' | 'note'
+  title: string
+  suggested_due_date: string | null
+  status: 'pending' | 'applied' | 'skipped' // Phase 3変更: discarded/restored → skipped
+  created_at: string
+  applied_at: string | null
+}
+
+// ApplyCandidateResponse (Phase 3追加)
+export interface ApplyCandidateResponse {
+  success: boolean
+  data?: {
+    created_id?: string
+    pending_todo_count: number
+    pending_note_count: number
+    should_prompt_daily_focus_update: boolean
+  }
+  error?: {
+    code: string
+    message: string
+  }
+}
+
+// UserProfile
+export type UserProfile = Tables<"user_profiles">

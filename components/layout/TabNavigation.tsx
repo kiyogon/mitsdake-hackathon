@@ -4,19 +4,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/lib/hooks/useAuth";
 
-// PC版タブ（メイン/メモ統合）
+// Phase 2: 新コンセプトのタブ構造
+// PC版タブ: 雑メモ/メイン(2カラム)/ノート/設定
 const pcTabs = [
-  { href: "/", label: "メイン/メモ" },
-  { href: "/tasks", label: "タスク" },
-  { href: "/knowledge", label: "ナレッジ" },
+  { href: "/", label: "雑メモ/メイン" },
+  { href: "/notes", label: "ノート" },
   { href: "/settings", label: "設定" },
 ];
 
-// モバイル版タブ（メインはロゴで遷移、設定はアイコン）
+// モバイル版タブ: 雑メモ/ノート (設定はアイコン、ロゴで3つだけ)
 const mobileTabs = [
-  { href: "/memo", label: "メモ" },
-  { href: "/tasks", label: "タスク" },
-  { href: "/knowledge", label: "ナレッジ" },
+  { href: "/memo", label: "雑メモ" },
+  { href: "/notes", label: "ノート" },
 ];
 
 export function TabNavigation() {
@@ -29,6 +28,7 @@ export function TabNavigation() {
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
     if (href === "/memo") return pathname === "/memo";
+    if (href === "/notes") return pathname === "/notes" || pathname.startsWith("/notes/");
     return pathname.startsWith(href);
   };
 

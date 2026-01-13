@@ -22,15 +22,16 @@ depends_on:
 ### Todo（やること）
 - id, user_id
 - title: やることタイトル（ユーザーが入力 or AIが整理提案から抽出）
-- status: "active" / "completed" / "deleted"
+- status: "active" / "waiting" / "completed" / "deleted"
 - dueDate: 期限（Date, optional）。メモから自動認識 or 手動設定。任意項目。
 - estimateMin: 見積もり時間（分、optional）
 - nextStep: 次の一手（AI生成）
+- elapsed_seconds: 集中モードでの累計経過時間（秒）。保留ボタンで保存される。
 - created_at, updated_at
-- last_action_at: 最後にアクションがあった日時（自動アーカイブ判定用）
+- last_action_at: 最後にアクションがあった日時（長期放置判定用）
 - completed_at (optional): 完了日時
 - deleted_at (optional): 削除日時
-- 不変条件: 7日間 last_action_at が更新されない場合、自動でアーカイブ（status変更）される。
+- 不変条件: 7日間 last_action_at が更新されない場合、やること一覧から除外される（非表示）。「放置中」フィルタで確認可能。
 - note: nextStep は「AIで整理提案」実行時、または「できた」選択時にAIが生成する。
 
 ### DailyFocus（3つだけ）
@@ -48,11 +49,12 @@ depends_on:
 
 ### SortingCandidate（AI整理提案の候補）
 - id, user_id
+- session_id: AI整理実行時に生成されるセッションID。同一整理セッション内の候補を識別。
 - original_text: メモから抽出した元テキスト
 - kind: "todo" / "note"（AIが提案した種別）
 - title: 抽出されたタイトル
 - suggested_due_date: 期限（AIが認識した場合、optional）
-- status: "pending" / "applied" / "discarded" / "restored"
+- status: "pending" / "applied" / "skipped"
 - created_at, applied_at
 
 ### Note（ノート）
@@ -82,16 +84,17 @@ depends_on:
 
 ### UserProfile
 - id, user_id
-- profileMemo: string（自分の情報メモ: 得意分野、会社タイプ、役割など）
-- profileSummary: string（AI生成の要約）
-- note: 3つだけ選定にプロファイル情報が活用される。
+- profile_memo: string（プロフィールメモ: 得意分野、会社タイプ、役割など）
+- ai_organized_profile: string（【AI】整理済みプロフィール、150文字以内）
+- note: 3つだけ選定にプロフィール情報が活用される。
 
 ### AppState（クライアント状態）
 - focusTodoId: 集中モード対象やることID
 - focusTimerRunning: boolean
-- memoTab: "unsorted" / "todo"
+- elapsedSeconds: 現在セッションの経過時間（秒）
+- memoTab: "memo" / "todo"
+- todoFilter: "active" / "stale"（アクティブ / 放置中）
 - noteListVisible: boolean（PC版ノート画面の左一覧表示）
-- settingsTab: "profile" / "summary"
 - deviceType: "pc" / "mobile"
 
 ## 関係性
@@ -101,10 +104,11 @@ depends_on:
 - Archive 1:1 Todo（履歴として保持）
 
 ## データ整合ルール
-- DailyFocus は status=active の Todo から AI が選定して todo_ids を保持する。
+- DailyFocus は status=active かつ 7日以内にアクションがある Todo から AI が選定して todo_ids を保持する。
 - status=completed/deleted の Todo は completed_at/deleted_at を必須とし、未設定なら保存エラー。
 - Todo の nextStep はAI生成のみ許可し、手動入力は不可。
-- 7日間 last_action_at が更新されない Todo は自動で status="deleted"（自動アーカイブ）となり、Archive に履歴が作成される。
+- 7日間 last_action_at が更新されない Todo はやること一覧から除外（非表示）される。statusは変更しない。「放置中」フィルタで確認可能。
+- 放置中の Todo をタップすると last_action_at が更新され、通常のやること一覧に復帰する。
 - Archive からの履歴削除は物理削除（完全削除）。
 
 ## 廃止されたエンティティ（旧設計）

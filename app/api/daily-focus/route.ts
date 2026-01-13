@@ -2,11 +2,36 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin, requireAuth } from "@/lib/supabase/server";
 import { todayString } from "@/lib/utils/date";
 
+// due_dateからdue_typeを計算
+function computeDueType(dueDate: string | null): string {
+  if (!dueDate) return "someday";
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const due = new Date(dueDate);
+  due.setHours(0, 0, 0, 0);
+
+  const diffDays = Math.floor((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (diffDays < 0) return "overdue";
+  if (diffDays === 0) return "today";
+  if (diffDays === 1) return "tomorrow";
+  if (diffDays <= 7) return "week";
+  return "someday";
+}
+
+// todosからtasks形式に変換
+function convertTodoToTask(todo: Record<string, unknown>) {
+  return {
+    ...todo,
+    due_type: computeDueType(todo.due_date as string | null),
+    estimate_min: null, // todosテーブルにはこのフィールドがないためnull
+  };
+}
+
 /**
  * GET /api/daily-focus
- * 今日の3つを取得
- * Query params:
- *   - date: YYYY-MM-DD (optional, default: today)
+ * 今日の3つを取得（daily_focus_v2 + todosテーブルを使用）
  */
 export async function GET(request: NextRequest) {
   const auth = await requireAuth(request);
@@ -17,12 +42,12 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const date = searchParams.get("date") || todayString();
 
-    // DailyFocus を取得
+    // DailyFocus を取得 (daily_focus_v2テーブル)
     const { data: dailyFocus, error: focusError } = await supabaseAdmin
-      .from("daily_focus")
+      .from("daily_focus_v2")
       .select("*")
       .eq("user_id", userId)
-      .eq("focus_date", date)
+      .eq("date", date)
       .single();
 
     if (focusError && focusError.code !== "PGRST116") {
@@ -42,36 +67,43 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // タスク情報を取得
-    const taskIds = [
-      dailyFocus.task_id_1,
-      dailyFocus.task_id_2,
-      dailyFocus.task_id_3,
-    ].filter(Boolean) as string[];
+    // タスク情報を取得 (todosテーブル)
+    const todoIds = (dailyFocus.todo_ids || []) as string[];
 
     let tasks: Array<Record<string, unknown>> = [];
-    if (taskIds.length > 0) {
-      const { data: tasksData, error: tasksError } = await supabaseAdmin
-        .from("tasks")
+    if (todoIds.length > 0) {
+      const { data: todosData, error: todosError } = await supabaseAdmin
+        .from("todos")
         .select("*")
-        .in("id", taskIds);
+        .in("id", todoIds);
 
-      if (tasksError) {
-        console.error("Failed to fetch tasks:", tasksError);
+      if (todosError) {
+        console.error("Failed to fetch todos:", todosError);
       } else {
-        // task_id_1, 2, 3 の順序でソート
-        tasks = [
-          dailyFocus.task_id_1,
-          dailyFocus.task_id_2,
-          dailyFocus.task_id_3,
-        ]
-          .map((id) => tasksData?.find((t) => t.id === id))
-          .filter(Boolean) as Array<Record<string, unknown>>;
+        // todo_ids の順序でソートし、tasks形式に変換
+        const foundTodos = todoIds
+          .map((id) => todosData?.find((t) => t.id === id))
+          .filter((t): t is NonNullable<typeof t> => Boolean(t));
+        tasks = foundTodos.map((todo) => convertTodoToTask(todo as Record<string, unknown>));
       }
     }
 
+    // 旧フォーマットに変換して返す
+    const legacyDailyFocus = {
+      id: dailyFocus.id,
+      user_id: dailyFocus.user_id,
+      focus_date: dailyFocus.date,
+      task_id_1: todoIds[0] || null,
+      task_id_2: todoIds[1] || null,
+      task_id_3: todoIds[2] || null,
+      completed_count: 0,
+      needs_update: false,
+      created_at: dailyFocus.created_at,
+      updated_at: dailyFocus.updated_at,
+    };
+
     return NextResponse.json({
-      daily_focus: dailyFocus,
+      daily_focus: legacyDailyFocus,
       tasks,
     });
   } catch (error) {
@@ -86,9 +118,6 @@ export async function GET(request: NextRequest) {
 /**
  * PUT /api/daily-focus
  * 今日の3つを更新
- * Body:
- *   - task_ids: [id | null, id | null, id | null]
- *   - date: YYYY-MM-DD (optional, default: today)
  */
 export async function PUT(request: NextRequest) {
   const auth = await requireAuth(request);
@@ -110,19 +139,17 @@ export async function PUT(request: NextRequest) {
 
     // 既存レコードの確認
     const { data: existing } = await supabaseAdmin
-      .from("daily_focus")
+      .from("daily_focus_v2")
       .select("id")
       .eq("user_id", userId)
-      .eq("focus_date", date)
+      .eq("date", date)
       .single();
 
+    const todoIds = taskIds.filter(Boolean) as string[];
     const focusData = {
       user_id: userId,
-      focus_date: date,
-      task_id_1: taskIds[0] || null,
-      task_id_2: taskIds[1] || null,
-      task_id_3: taskIds[2] || null,
-      needs_update: false,
+      date: date,
+      todo_ids: todoIds,
       updated_at: new Date().toISOString(),
     };
 
@@ -130,7 +157,7 @@ export async function PUT(request: NextRequest) {
     if (existing) {
       // 更新
       const { data, error } = await supabaseAdmin
-        .from("daily_focus")
+        .from("daily_focus_v2")
         .update(focusData)
         .eq("id", existing.id)
         .select()
@@ -147,7 +174,7 @@ export async function PUT(request: NextRequest) {
     } else {
       // 新規作成
       const { data, error } = await supabaseAdmin
-        .from("daily_focus")
+        .from("daily_focus_v2")
         .insert(focusData)
         .select()
         .single();
@@ -162,7 +189,21 @@ export async function PUT(request: NextRequest) {
       result = data;
     }
 
-    return NextResponse.json({ daily_focus: result });
+    // 旧フォーマットに変換
+    const legacyResult = {
+      id: result.id,
+      user_id: result.user_id,
+      focus_date: result.date,
+      task_id_1: todoIds[0] || null,
+      task_id_2: todoIds[1] || null,
+      task_id_3: todoIds[2] || null,
+      completed_count: 0,
+      needs_update: false,
+      created_at: result.created_at,
+      updated_at: result.updated_at,
+    };
+
+    return NextResponse.json({ daily_focus: legacyResult });
   } catch (error) {
     console.error("Unexpected error:", error);
     return NextResponse.json(
@@ -174,10 +215,7 @@ export async function PUT(request: NextRequest) {
 
 /**
  * PATCH /api/daily-focus
- * タスク完了時の更新（completed_count を増やす、空き枠を作る）
- * Body:
- *   - completed_task_id: string
- *   - date: YYYY-MM-DD (optional, default: today)
+ * タスク完了時の更新
  */
 export async function PATCH(request: NextRequest) {
   const auth = await requireAuth(request);
@@ -198,10 +236,10 @@ export async function PATCH(request: NextRequest) {
 
     // 既存レコードの取得
     const { data: existing, error: fetchError } = await supabaseAdmin
-      .from("daily_focus")
+      .from("daily_focus_v2")
       .select("*")
       .eq("user_id", userId)
-      .eq("focus_date", date)
+      .eq("date", date)
       .single();
 
     if (fetchError) {
@@ -218,24 +256,16 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    // 完了したタスクを null に、completed_count を増加
-    const updateData: Record<string, unknown> = {
-      completed_count: existing.completed_count + 1,
-      needs_update: true,
-      updated_at: new Date().toISOString(),
-    };
-
-    if (existing.task_id_1 === completedTaskId) {
-      updateData.task_id_1 = null;
-    } else if (existing.task_id_2 === completedTaskId) {
-      updateData.task_id_2 = null;
-    } else if (existing.task_id_3 === completedTaskId) {
-      updateData.task_id_3 = null;
-    }
+    // 完了したタスクを配列から除去
+    const todoIds = (existing.todo_ids || []) as string[];
+    const newTodoIds = todoIds.filter((id: string) => id !== completedTaskId);
 
     const { data, error } = await supabaseAdmin
-      .from("daily_focus")
-      .update(updateData)
+      .from("daily_focus_v2")
+      .update({
+        todo_ids: newTodoIds,
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", existing.id)
       .select()
       .single();
@@ -248,7 +278,21 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ daily_focus: data });
+    // 旧フォーマットに変換
+    const legacyResult = {
+      id: data.id,
+      user_id: data.user_id,
+      focus_date: data.date,
+      task_id_1: newTodoIds[0] || null,
+      task_id_2: newTodoIds[1] || null,
+      task_id_3: newTodoIds[2] || null,
+      completed_count: 0,
+      needs_update: true,
+      created_at: data.created_at,
+      updated_at: data.updated_at,
+    };
+
+    return NextResponse.json({ daily_focus: legacyResult });
   } catch (error) {
     console.error("Unexpected error:", error);
     return NextResponse.json(

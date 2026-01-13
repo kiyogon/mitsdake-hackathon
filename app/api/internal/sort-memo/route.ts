@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 import { extractCandidateLines } from '@/lib/utils/memo';
+import { randomUUID } from 'crypto';
 
 export interface SortingCandidate {
   kind: 'task' | 'knowledge' | 'task_update';
@@ -59,6 +60,26 @@ function detectDueType(text: string): 'today' | 'tomorrow' | 'week' | 'someday' 
   return 'someday';
 }
 
+// due_typeからdue_dateを計算
+function computeDueDate(dueType: string): string | null {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  switch (dueType) {
+    case 'today':
+      return today.toISOString().split('T')[0];
+    case 'tomorrow':
+      today.setDate(today.getDate() + 1);
+      return today.toISOString().split('T')[0];
+    case 'week':
+      today.setDate(today.getDate() + 7);
+      return today.toISOString().split('T')[0];
+    case 'someday':
+    default:
+      return null;
+  }
+}
+
 // POST: メモを整理して候補を生成
 export async function POST(request: NextRequest) {
   const auth = await requireAuth(request);
@@ -78,6 +99,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // auth.users.id と users.id は同じ
+    const internalUserId = userId;
+
     // 候補行を抽出
     const lines = extractCandidateLines(unsortedText);
 
@@ -92,18 +116,22 @@ export async function POST(request: NextRequest) {
     // 候補を生成（AIモック）
     const candidates = generateCandidates(lines);
 
-    // DBに候補を保存
+    // セッションIDを生成（同一整理セッション内の候補を識別）
+    const sessionId = randomUUID();
+
+    // DBに候補を保存（sorting_candidates_v2テーブル、内部user_idを使用）
     const candidatesToInsert = candidates.map((c) => ({
-      user_id: userId,
-      kind: c.kind,
+      user_id: internalUserId,
+      session_id: sessionId,
+      original_text: c.title,
+      kind: c.kind === 'knowledge' ? 'note' : 'todo',
       title: c.title,
-      suggested_type: c.suggested_type,
-      due_type: c.due_type ?? 'someday',
+      suggested_due_date: computeDueDate(c.due_type ?? 'someday'),
       status: 'pending',
     }));
 
     const { data: savedCandidates, error } = await supabase
-      .from('sorting_candidates')
+      .from('sorting_candidates_v2')
       .insert(candidatesToInsert)
       .select();
 
@@ -112,6 +140,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({
+      session_id: sessionId,
       candidates: savedCandidates,
       message: `${candidates.length}件の候補を生成しました`,
       usedAI: false, // 現在はルールベース分類を使用（AI非使用）
@@ -134,10 +163,13 @@ export async function GET(request: NextRequest) {
   try {
     const supabase = supabaseAdmin;
 
+    // auth.users.id と users.id は同じ
+    const internalUserId = userId;
+
     const { data, error } = await supabase
-      .from('sorting_candidates')
+      .from('sorting_candidates_v2')
       .select('*')
-      .eq('user_id', userId)
+      .eq('user_id', internalUserId)
       .eq('status', 'pending')
       .order('created_at', { ascending: false });
 

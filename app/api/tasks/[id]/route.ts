@@ -1,14 +1,63 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin, requireAuth } from "@/lib/supabase/server";
-import { TaskUpdate, CompletedNextStep } from "@/types/database";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
 }
 
+// due_dateからdue_typeを計算
+function computeDueType(dueDate: string | null): string {
+  if (!dueDate) return "someday";
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const due = new Date(dueDate);
+  due.setHours(0, 0, 0, 0);
+
+  const diffDays = Math.floor((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (diffDays < 0) return "overdue";
+  if (diffDays === 0) return "today";
+  if (diffDays === 1) return "tomorrow";
+  if (diffDays <= 7) return "week";
+  return "someday";
+}
+
+// due_typeからdue_dateを計算
+function computeDueDate(dueType: string): string | null {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  switch (dueType) {
+    case "today":
+      return today.toISOString().split("T")[0];
+    case "tomorrow":
+      today.setDate(today.getDate() + 1);
+      return today.toISOString().split("T")[0];
+    case "week":
+      today.setDate(today.getDate() + 7);
+      return today.toISOString().split("T")[0];
+    case "someday":
+    default:
+      return null;
+  }
+}
+
+// todosからtasks形式に変換
+function convertTodoToTask(todo: Record<string, unknown>) {
+  return {
+    ...todo,
+    due_type: computeDueType(todo.due_date as string | null),
+    estimate_min: null,
+    category: "その他",
+    completion_criteria: null,
+    last_touched_at: todo.last_action_at,
+  };
+}
+
 /**
  * GET /api/tasks/[id]
- * タスク詳細を取得
+ * タスク詳細を取得 (todosテーブルを使用)
  */
 export async function GET(request: NextRequest, context: RouteParams) {
   const auth = await requireAuth(request);
@@ -19,7 +68,7 @@ export async function GET(request: NextRequest, context: RouteParams) {
     const { id } = await context.params;
 
     const { data, error } = await supabaseAdmin
-      .from("tasks")
+      .from("todos")
       .select("*")
       .eq("id", id)
       .eq("user_id", userId)
@@ -32,14 +81,16 @@ export async function GET(request: NextRequest, context: RouteParams) {
           { status: 404 }
         );
       }
-      console.error("Failed to fetch task:", error);
+      console.error("Failed to fetch todo:", error);
       return NextResponse.json(
         { error: "タスクの取得に失敗しました" },
         { status: 500 }
       );
     }
 
-    return NextResponse.json({ task: data });
+    // 旧フォーマットに変換
+    const task = convertTodoToTask(data);
+    return NextResponse.json({ task });
   } catch (error) {
     console.error("Unexpected error:", error);
     return NextResponse.json(
@@ -51,7 +102,7 @@ export async function GET(request: NextRequest, context: RouteParams) {
 
 /**
  * PUT /api/tasks/[id]
- * タスクを更新
+ * タスクを更新 (todosテーブルを使用)
  */
 export async function PUT(request: NextRequest, context: RouteParams) {
   const auth = await requireAuth(request);
@@ -62,36 +113,8 @@ export async function PUT(request: NextRequest, context: RouteParams) {
     const { id } = await context.params;
     const body = await request.json();
 
-    // タスクが done になる場合は、現在の next_step を completed_next_steps に移動
-    if (body.status === "done") {
-      // 現在のタスクを取得
-      const { data: currentTask, error: fetchError } = await supabaseAdmin
-        .from("tasks")
-        .select("next_step, completed_next_steps")
-        .eq("id", id)
-        .eq("user_id", userId)
-        .single();
-
-      if (fetchError && fetchError.code !== "PGRST116") {
-        console.error("Failed to fetch current task:", fetchError);
-      }
-
-      // 現在の next_step があれば履歴に追加
-      if (currentTask?.next_step) {
-        const currentCompletedSteps = (currentTask.completed_next_steps as CompletedNextStep[] | null) || [];
-        const newCompletedSteps: CompletedNextStep[] = [
-          ...currentCompletedSteps,
-          {
-            step: currentTask.next_step,
-            completed_at: new Date().toISOString(),
-          },
-        ];
-        body.completed_next_steps = newCompletedSteps;
-      }
-    }
-
     // 更新可能なフィールドのみ抽出
-    const updateData: TaskUpdate = {};
+    const updateData: Record<string, unknown> = {};
 
     if (body.title !== undefined) updateData.title = body.title.trim();
     if (body.status !== undefined) {
@@ -103,31 +126,26 @@ export async function PUT(request: NextRequest, context: RouteParams) {
         );
       }
       updateData.status = body.status;
-
-      // done の場合は completed_at を設定
-      if (body.status === "done") {
-        updateData.completed_at = new Date().toISOString();
-      } else {
-        updateData.completed_at = null;
-      }
     }
-    if (body.category !== undefined) updateData.category = body.category;
-    if (body.due_type !== undefined) updateData.due_type = body.due_type;
-    if (body.due_at !== undefined) updateData.due_at = body.due_at;
-    if (body.estimate_min !== undefined)
-      updateData.estimate_min = body.estimate_min;
-    if (body.next_step !== undefined) updateData.next_step = body.next_step;
-    if (body.completion_criteria !== undefined)
-      updateData.completion_criteria = body.completion_criteria;
-    if (body.completed_next_steps !== undefined)
-      updateData.completed_next_steps = body.completed_next_steps;
 
-    // last_touched_at を更新
-    updateData.last_touched_at = new Date().toISOString();
+    // due_typeが指定されたらdue_dateに変換
+    if (body.due_type !== undefined) {
+      updateData.due_date = computeDueDate(body.due_type);
+    }
+
+    // due_atが直接指定された場合
+    if (body.due_at !== undefined) {
+      updateData.due_date = body.due_at;
+    }
+
+    if (body.next_step !== undefined) updateData.next_step = body.next_step;
+
+    // last_action_at を更新
+    updateData.last_action_at = new Date().toISOString();
     updateData.updated_at = new Date().toISOString();
 
     const { data, error } = await supabaseAdmin
-      .from("tasks")
+      .from("todos")
       .update(updateData)
       .eq("id", id)
       .eq("user_id", userId)
@@ -141,14 +159,16 @@ export async function PUT(request: NextRequest, context: RouteParams) {
           { status: 404 }
         );
       }
-      console.error("Failed to update task:", error);
+      console.error("Failed to update todo:", error);
       return NextResponse.json(
         { error: "タスクの更新に失敗しました" },
         { status: 500 }
       );
     }
 
-    return NextResponse.json({ task: data });
+    // 旧フォーマットに変換
+    const task = convertTodoToTask(data);
+    return NextResponse.json({ task });
   } catch (error) {
     console.error("Unexpected error:", error);
     return NextResponse.json(
@@ -160,7 +180,7 @@ export async function PUT(request: NextRequest, context: RouteParams) {
 
 /**
  * DELETE /api/tasks/[id]
- * タスクを削除
+ * タスクを削除 (todosテーブルを使用)
  */
 export async function DELETE(request: NextRequest, context: RouteParams) {
   const auth = await requireAuth(request);
@@ -171,13 +191,13 @@ export async function DELETE(request: NextRequest, context: RouteParams) {
     const { id } = await context.params;
 
     const { error } = await supabaseAdmin
-      .from("tasks")
+      .from("todos")
       .delete()
       .eq("id", id)
       .eq("user_id", userId);
 
     if (error) {
-      console.error("Failed to delete task:", error);
+      console.error("Failed to delete todo:", error);
       return NextResponse.json(
         { error: "タスクの削除に失敗しました" },
         { status: 500 }

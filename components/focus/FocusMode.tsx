@@ -8,7 +8,8 @@ interface FocusModeProps {
   isOpen: boolean;
   onClose: () => void;
   onComplete: (taskId: string) => Promise<void>;
-  onWaiting: (taskId: string) => Promise<void>;
+  onWaiting?: (taskId: string) => Promise<void>;
+  onRefresh?: () => void;
 }
 
 export function FocusMode({
@@ -17,6 +18,7 @@ export function FocusMode({
   onClose,
   onComplete,
   onWaiting,
+  onRefresh,
 }: FocusModeProps) {
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [isRunning, setIsRunning] = useState(true);
@@ -25,7 +27,11 @@ export function FocusMode({
   const [isHistoryExpanded, setIsHistoryExpanded] = useState(false);
   const [isCompleting, setIsCompleting] = useState(false);
   const [isSettingWaiting, setIsSettingWaiting] = useState(false);
-
+  // Phase 3追加: 経過時間追跡
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  // Phase 3追加: 「できた」押下後オプション表示
+  const [showDoneOptions, setShowDoneOptions] = useState(false);
+  const [isGeneratingNextStep, setIsGeneratingNextStep] = useState(false);
   // completed_next_stepsを取得
   const completedSteps = (task.completed_next_steps as CompletedNextStep[] | null) || [];
 
@@ -36,6 +42,9 @@ export function FocusMode({
       setIsRunning(true);
       setPauseCount(0);
       setIsExpanded(false);
+      // Phase 3追加
+      setElapsedSeconds(0);
+      setShowDoneOptions(false);
     }
   }, [isOpen, task.estimate_min]);
 
@@ -47,12 +56,14 @@ export function FocusMode({
     setIsRunning(!isRunning);
   };
 
-  // カウントダウンタイマー
+  // カウントダウンタイマー + 経過時間追跡
   useEffect(() => {
     if (!isOpen || !isRunning) return;
 
     const interval = setInterval(() => {
       setRemainingSeconds((prev) => prev - 1);
+      // Phase 3追加: 経過時間を記録
+      setElapsedSeconds((prev) => prev + 1);
     }, 1000);
 
     return () => clearInterval(interval);
@@ -96,15 +107,68 @@ export function FocusMode({
   };
 
   const handleWaiting = async () => {
+    if (!onWaiting) return;
     setIsSettingWaiting(true);
     try {
       await onWaiting(task.id);
       onClose();
     } catch (error) {
-      console.error("Failed to set waiting:", error);
+      console.error("Failed to set task to waiting:", error);
     } finally {
       setIsSettingWaiting(false);
     }
+  };
+
+  // Phase 3追加: 保留ボタンハンドラ（経過時間を保存）
+  const handleHold = async () => {
+    if (elapsedSeconds > 0) {
+      try {
+        await fetch(`/api/v2/todos/${task.id}/hold`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ elapsed_seconds: elapsedSeconds }),
+        });
+      } catch (error) {
+        console.error('Failed to save elapsed time:', error);
+      }
+    }
+    onClose();
+  };
+
+  // Phase 3追加: 「できた」ボタンで選択肢を表示
+  const handleDone = () => {
+    setShowDoneOptions(true);
+  };
+
+  // Phase 3追加: 「次の一手を続ける」ハンドラ
+  const handleContinueNextStep = async () => {
+    setIsGeneratingNextStep(true);
+    try {
+      const res = await fetch('/api/internal/generate-next-step', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ taskId: task.id }),
+      });
+      const data = await res.json();
+      if (data.next_step) {
+        // 次の一手が更新されたので画面をリセット
+        setShowDoneOptions(false);
+        setRemainingSeconds((task.estimate_min || 25) * 60);
+        setElapsedSeconds(0);
+        onRefresh?.();
+      }
+    } catch (error) {
+      console.error('Failed to generate next step:', error);
+    } finally {
+      setIsGeneratingNextStep(false);
+    }
+  };
+
+  // Phase 3追加: 「3つだけに戻る」ハンドラ
+  const handleBackToDaily = async () => {
+    await fetch('/api/internal/calc-today-focus', { method: 'POST' });
+    onRefresh?.();
+    onClose();
   };
 
   if (!isOpen) return null;
@@ -230,22 +294,53 @@ export function FocusMode({
         </div>
       </div>
 
-      {/* 下部ボタン */}
-      <div className="flex gap-4 p-6 pb-8">
-        <button
-          onClick={handleWaiting}
-          disabled={isSettingWaiting || isCompleting}
-          className="flex-1 btn bg-mustard text-white py-4 text-lg font-medium disabled:opacity-50"
-        >
-          {isSettingWaiting ? "処理中..." : "待ち"}
-        </button>
-        <button
-          onClick={handleComplete}
-          disabled={isCompleting || isSettingWaiting}
-          className="flex-1 btn bg-terracotta text-white py-4 text-lg font-medium disabled:opacity-50"
-        >
-          {isCompleting ? "処理中..." : "完了した"}
-        </button>
+      {/* 下部ボタン - Phase 3更新 */}
+      <div className="flex flex-col gap-3 p-6 pb-8">
+        {showDoneOptions ? (
+          /* できた後の選択肢 */
+          <>
+            <button
+              onClick={handleContinueNextStep}
+              disabled={isGeneratingNextStep}
+              className="btn bg-terracotta text-white py-4 text-lg font-medium disabled:opacity-50"
+            >
+              {isGeneratingNextStep ? "生成中..." : "次の一手を続ける"}
+            </button>
+            <button
+              onClick={handleBackToDaily}
+              className="btn bg-olive text-white py-4 text-lg font-medium"
+            >
+              3つだけに戻る
+            </button>
+          </>
+        ) : (
+          /* 通常の操作ボタン */
+          <div className="flex gap-3">
+            <button
+              onClick={handleHold}
+              disabled={isCompleting || isSettingWaiting}
+              className="flex-1 btn bg-surface text-text-primary py-4 text-lg font-medium disabled:opacity-50"
+            >
+              保留
+            </button>
+            {onWaiting && (
+              <button
+                onClick={handleWaiting}
+                disabled={isCompleting || isSettingWaiting}
+                className="flex-1 btn bg-dusty text-white py-4 text-lg font-medium disabled:opacity-50"
+              >
+                {isSettingWaiting ? "処理中..." : "待ち"}
+              </button>
+            )}
+            <button
+              onClick={handleDone}
+              disabled={isCompleting || isSettingWaiting}
+              className="flex-1 btn bg-terracotta text-white py-4 text-lg font-medium disabled:opacity-50"
+            >
+              できた
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

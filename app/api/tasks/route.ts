@@ -1,53 +1,84 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin, requireAuth } from "@/lib/supabase/server";
-import { TaskInsert } from "@/types/database";
-import { buildNextStepPrompt, TaskForNextStep } from "@/lib/ai/prompts";
-import { parseNextStepResponse } from "@/lib/ai/parser";
-import { callGeminiWithFallback } from "@/lib/ai/client";
+import { generateNextStepWithAI } from "@/lib/ai/gemini-v2";
+
+// due_dateからdue_typeを計算
+function computeDueType(dueDate: string | null): string {
+  if (!dueDate) return "someday";
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const due = new Date(dueDate);
+  due.setHours(0, 0, 0, 0);
+
+  const diffDays = Math.floor((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (diffDays < 0) return "overdue";
+  if (diffDays === 0) return "today";
+  if (diffDays === 1) return "tomorrow";
+  if (diffDays <= 7) return "week";
+  return "someday";
+}
+
+// due_typeからdue_dateを計算
+function computeDueDate(dueType: string): string | null {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  switch (dueType) {
+    case "today":
+      return today.toISOString().split("T")[0];
+    case "tomorrow":
+      today.setDate(today.getDate() + 1);
+      return today.toISOString().split("T")[0];
+    case "week":
+      today.setDate(today.getDate() + 7);
+      return today.toISOString().split("T")[0];
+    case "someday":
+    default:
+      return null;
+  }
+}
+
+// todosからtasks形式に変換
+function convertTodoToTask(todo: Record<string, unknown>) {
+  return {
+    ...todo,
+    due_type: computeDueType(todo.due_date as string | null),
+    estimate_min: null,
+    category: "その他",
+    completion_criteria: null,
+    last_touched_at: todo.last_action_at,
+  };
+}
 
 /**
  * バックグラウンドで次の一手を生成してDBに保存
- * レスポンスを待たずに非同期で実行
  */
 async function generateNextStepAsync(
   taskId: string,
-  title: string,
-  category: string
+  title: string
 ): Promise<void> {
   try {
-    const taskForNextStep: TaskForNextStep = {
-      id: taskId,
-      title,
-      next_step: null,
-      done_definition: null,
-      category,
-    };
+    const nextStep = await generateNextStepWithAI(title, null);
 
-    const prompt = buildNextStepPrompt(taskForNextStep);
-    const aiResponse = await callGeminiWithFallback(prompt);
-    const result = parseNextStepResponse(aiResponse);
-
-    // タスクを更新
     await supabaseAdmin
-      .from("tasks")
+      .from("todos")
       .update({
-        next_step: result.next_step,
-        completion_criteria: result.done_definition,
+        next_step: nextStep,
         updated_at: new Date().toISOString(),
       })
       .eq("id", taskId);
 
-    console.log(`Generated next_step for task ${taskId}: ${result.next_step}`);
+    console.log(`Generated next_step for todo ${taskId}: ${nextStep}`);
   } catch (error) {
-    console.error(`Failed to generate next_step for task ${taskId}:`, error);
+    console.error(`Failed to generate next_step for todo ${taskId}:`, error);
   }
 }
 
 /**
  * GET /api/tasks
- * タスク一覧を取得
- * Query params:
- *   - status: active | waiting | someday | done (optional, カンマ区切りで複数指定可)
+ * タスク一覧を取得 (todosテーブルを使用)
  */
 export async function GET(request: NextRequest) {
   const auth = await requireAuth(request);
@@ -59,7 +90,7 @@ export async function GET(request: NextRequest) {
     const statusParam = searchParams.get("status");
 
     let query = supabaseAdmin
-      .from("tasks")
+      .from("todos")
       .select("*")
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
@@ -73,14 +104,17 @@ export async function GET(request: NextRequest) {
     const { data, error } = await query;
 
     if (error) {
-      console.error("Failed to fetch tasks:", error);
+      console.error("Failed to fetch todos:", error);
       return NextResponse.json(
         { error: "タスクの取得に失敗しました" },
         { status: 500 }
       );
     }
 
-    return NextResponse.json({ tasks: data });
+    // 旧フォーマットに変換
+    const tasks = (data || []).map(convertTodoToTask);
+
+    return NextResponse.json({ tasks });
   } catch (error) {
     console.error("Unexpected error:", error);
     return NextResponse.json(
@@ -92,7 +126,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * POST /api/tasks
- * 新規タスクを作成
+ * 新規タスクを作成 (todosテーブルに保存)
  */
 export async function POST(request: NextRequest) {
   const auth = await requireAuth(request);
@@ -110,22 +144,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const taskData: TaskInsert = {
+    // due_typeからdue_dateを計算
+    const dueDate = body.due_at || computeDueDate(body.due_type || "someday");
+
+    const todoData = {
       user_id: userId,
       title: body.title.trim(),
       status: body.status || "active",
-      category: body.category || "その他",
-      due_type: body.due_type || "someday",
-      due_at: body.due_at || null,
-      estimate_min: body.estimate_min || null,
+      due_date: dueDate,
       next_step: body.next_step || null,
-      completion_criteria: body.completion_criteria || null,
-      last_touched_at: new Date().toISOString(),
+      last_action_at: new Date().toISOString(),
     };
 
     // ステータスのバリデーション
     const validStatuses = ["active", "waiting", "someday", "done"];
-    if (!validStatuses.includes(taskData.status!)) {
+    if (!validStatuses.includes(todoData.status)) {
       return NextResponse.json(
         { error: "無効なステータスです" },
         { status: 400 }
@@ -133,13 +166,13 @@ export async function POST(request: NextRequest) {
     }
 
     const { data, error } = await supabaseAdmin
-      .from("tasks")
-      .insert(taskData)
+      .from("todos")
+      .insert(todoData)
       .select()
       .single();
 
     if (error) {
-      console.error("Failed to create task:", error);
+      console.error("Failed to create todo:", error);
       return NextResponse.json(
         { error: "タスクの作成に失敗しました" },
         { status: 500 }
@@ -148,10 +181,13 @@ export async function POST(request: NextRequest) {
 
     // next_stepが未設定の場合、AIで自動生成（バックグラウンド）
     if (!data.next_step) {
-      generateNextStepAsync(data.id, data.title, data.category);
+      generateNextStepAsync(data.id, data.title);
     }
 
-    return NextResponse.json({ task: data }, { status: 201 });
+    // 旧フォーマットに変換して返す
+    const task = convertTodoToTask(data);
+
+    return NextResponse.json({ task }, { status: 201 });
   } catch (error) {
     console.error("Unexpected error:", error);
     return NextResponse.json(

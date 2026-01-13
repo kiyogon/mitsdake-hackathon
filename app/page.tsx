@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { useRouter } from "next/navigation";
+// import { useRouter } from "next/navigation"; // 将来の画面遷移用に残す
 import { Task, DailyFocus } from "@/types/database";
-import { WaitingReleaseDialog } from "@/components/task/WaitingReleaseDialog";
+// WaitingReleaseDialog は新コンセプトでは不要
 import { FocusMode } from "@/components/focus/FocusMode";
 import { useMainPageRealtime, useMemoPageRealtime } from "@/lib/hooks/useRealtimeSync";
 import { useToast } from "@/components/ui/Toast";
@@ -21,9 +21,10 @@ interface FocusCardProps {
   task: Task | null;
   position: number;
   onFocusClick: (task: Task) => void;
+  onCardClick: (task: Task) => void;
 }
 
-function FocusCard({ task, position, onFocusClick }: FocusCardProps) {
+function FocusCard({ task, position: _position, onFocusClick, onCardClick }: FocusCardProps) {
   if (!task) {
     return (
       <div className="card p-3 flex items-center justify-center h-20 border-2 border-dashed border-divider">
@@ -62,7 +63,10 @@ function FocusCard({ task, position, onFocusClick }: FocusCardProps) {
 
   // コンパクト版カード (PC/モバイル共通)
   return (
-    <div className="card p-3">
+    <div
+      className="card p-3 cursor-pointer hover:bg-gray-50 transition-colors"
+      onClick={() => onCardClick(task)}
+    >
       <div className="flex justify-between items-start gap-2">
         <div className="flex-1 min-w-0">
           {/* タスク名 */}
@@ -93,7 +97,10 @@ function FocusCard({ task, position, onFocusClick }: FocusCardProps) {
 
         {/* 集中するボタン */}
         <button
-          onClick={() => onFocusClick(task)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onFocusClick(task);
+          }}
           className="bg-gradient-to-r from-[#c4785c] to-[#d4a84b] text-white text-xs px-3 py-2 rounded-2xl font-medium flex-shrink-0 hover:opacity-90 transition-all text-center leading-tight"
         >
           集中<br />する
@@ -112,28 +119,65 @@ interface SortingCandidate {
   status: string;
 }
 
+interface Todo {
+  id: string;
+  title: string;
+  status: string;
+  due_date: string | null;
+  next_step: string | null;
+  created_at: string;
+}
+
+// 期限タイプを計算
+function getDueTypeFromDate(dueDate: string | null): string {
+  if (!dueDate) return "someday";
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const due = new Date(dueDate);
+  due.setHours(0, 0, 0, 0);
+  const diffDays = Math.floor((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays < 0) return "overdue";
+  if (diffDays === 0) return "today";
+  if (diffDays === 1) return "tomorrow";
+  if (diffDays <= 7) return "week";
+  return "someday";
+}
+
 export default function MainPage() {
-  const router = useRouter();
+  // const router = useRouter(); // 将来の画面遷移用に残す
   const { showToast } = useToast();
   const [dailyFocus, setDailyFocus] = useState<DailyFocus | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [waitingTasks, setWaitingTasks] = useState<Task[]>([]);
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
   const [calendarSource, setCalendarSource] = useState<"google" | "mock">("mock");
   const [loading, setLoading] = useState(true);
-  const [selectedWaitingTask, setSelectedWaitingTask] = useState<Task | null>(null);
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [focusTask, setFocusTask] = useState<Task | null>(null);
   const [isFocusModeOpen, setIsFocusModeOpen] = useState(false);
 
-  // Memo state (for PC integrated view)
-  const [memoTab, setMemoTab] = useState<"sorted" | "unsorted">("unsorted");
-  const [sortedText, setSortedText] = useState("");
+  // Memo state (for PC integrated view) - Phase 2: 未整理 / やること
+  const [memoTab, setMemoTab] = useState<"unsorted" | "todo">("unsorted");
   const [unsortedText, setUnsortedText] = useState("");
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const [waitingTasks, setWaitingTasks] = useState<Task[]>([]);
   const [isSorting, setIsSorting] = useState(false);
   const [sortDone, setSortDone] = useState(false);
   const [candidates, setCandidates] = useState<SortingCandidate[]>([]);
   const [showPreview, setShowPreview] = useState(false);
+  // Phase 3追加: 3つだけ更新ダイアログ
+  const [showUpdateDailyFocusDialog, setShowUpdateDailyFocusDialog] = useState(false);
+  const [isUpdatingDailyFocus, setIsUpdatingDailyFocus] = useState(false);
+
+  // やること詳細モーダル用
+  const [selectedTaskForDetail, setSelectedTaskForDetail] = useState<Task | null>(null);
+  const [editingTaskTitle, setEditingTaskTitle] = useState("");
+  const [editingTaskDueDate, setEditingTaskDueDate] = useState("");
+  const [editingTaskNextStep, setEditingTaskNextStep] = useState("");
+  // スワイプ検出用
+  const [swipeStartX, setSwipeStartX] = useState<number | null>(null);
+  const [swipeCurrentX, setSwipeCurrentX] = useState<number | null>(null);
+  // やることリストスワイプ用
+  const [swipingTodoId, setSwipingTodoId] = useState<string | null>(null);
+  const [todoSwipeX, setTodoSwipeX] = useState<number>(0);
 
   const fetchData = useCallback(async () => {
     try {
@@ -145,13 +189,6 @@ export default function MainPage() {
         const focusData = await focusRes.json();
         setDailyFocus(focusData.daily_focus);
         setTasks(focusData.tasks || []);
-      }
-
-      // 待ち中タスクを取得
-      const waitingRes = await fetch("/api/tasks?status=waiting");
-      if (waitingRes.ok) {
-        const waitingData = await waitingRes.json();
-        setWaitingTasks(waitingData.tasks || []);
       }
 
       // カレンダーイベントを取得
@@ -166,8 +203,21 @@ export default function MainPage() {
       const memoRes = await fetch("/api/memo");
       if (memoRes.ok) {
         const memoData = await memoRes.json();
-        setSortedText(memoData.sorted || "");
         setUnsortedText(memoData.unsorted || "");
+      }
+
+      // やることを取得 (PC統合ビュー用)
+      const todosRes = await fetch("/api/tasks?status=active");
+      if (todosRes.ok) {
+        const todosData = await todosRes.json();
+        setTodos(todosData.tasks || []);
+      }
+
+      // 待ち中タスクを取得
+      const waitingRes = await fetch("/api/tasks?status=waiting");
+      if (waitingRes.ok) {
+        const waitingData = await waitingRes.json();
+        setWaitingTasks(waitingData.tasks || []);
       }
     } catch (err) {
       console.error("データ取得エラー:", err);
@@ -193,7 +243,7 @@ export default function MainPage() {
         await fetch("/api/memo", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sorted: sortedText, unsorted: unsortedText }),
+          body: JSON.stringify({ unsorted: unsortedText }),
         });
       } catch (error) {
         console.error("Failed to save memo:", error);
@@ -201,7 +251,7 @@ export default function MainPage() {
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [sortedText, unsortedText, loading]);
+  }, [unsortedText, loading]);
 
   const handleFocusClick = (task: Task) => {
     setFocusTask(task);
@@ -228,7 +278,7 @@ export default function MainPage() {
     await fetchData();
   };
 
-  const handleSetWaiting = async (taskId: string) => {
+  const handleWaitingTask = async (taskId: string) => {
     const res = await fetch(`/api/tasks/${taskId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -236,10 +286,26 @@ export default function MainPage() {
     });
 
     if (!res.ok) {
-      throw new Error("待ち状態への変更に失敗しました");
+      throw new Error("タスクの待ち設定に失敗しました");
     }
 
-    showToast("待ち中に変更しました", "success");
+    showToast("タスクを待ちに設定しました", "success");
+    await fetchData();
+  };
+
+  // 待ち中タスクをアクティブに戻す
+  const handleReleaseWaiting = async (taskId: string) => {
+    const res = await fetch(`/api/tasks/${taskId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "active" }),
+    });
+
+    if (!res.ok) {
+      throw new Error("タスクの解除に失敗しました");
+    }
+
+    showToast("タスクをアクティブに戻しました", "success");
     await fetchData();
   };
 
@@ -276,35 +342,6 @@ export default function MainPage() {
     } finally {
       setIsReproposing(false);
     }
-  };
-
-  const handleWaitingTaskClick = (task: Task) => {
-    setSelectedWaitingTask(task);
-    setIsDialogOpen(true);
-  };
-
-  const handleReleaseWaiting = async (taskId: string) => {
-    // タスクのステータスをactiveに更新
-    const res = await fetch(`/api/tasks/${taskId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "active" }),
-    });
-
-    if (!res.ok) {
-      throw new Error("ステータス更新に失敗しました");
-    }
-
-    // 待ち中リストから削除
-    setWaitingTasks((prev) => prev.filter((t) => t.id !== taskId));
-
-    // dailyFocusのneeds_updateをtrueに設定（再取得）
-    await fetchData();
-  };
-
-  const handleCloseDialog = () => {
-    setIsDialogOpen(false);
-    setSelectedWaitingTask(null);
   };
 
   // メモ整理提案
@@ -353,10 +390,10 @@ export default function MainPage() {
       });
       const result = await res.json();
 
-      if (result.action === "task") {
-        showToast(`タスク「${candidate.title}」を追加しました`, "success");
-      } else if (result.action === "knowledge") {
-        showToast(`ナレッジ「${candidate.title}」を追加しました`, "success");
+      if (result.action === "todo") {
+        showToast(`やること「${candidate.title}」を追加しました`, "success");
+      } else if (result.action === "note") {
+        showToast(`ノート「${candidate.title}」を追加しました`, "success");
       }
 
       setCandidates((prev) => prev.filter((c) => c.id !== candidate.id));
@@ -366,9 +403,30 @@ export default function MainPage() {
         (line) => line.trim() !== candidate.title.trim()
       );
       setUnsortedText(newLines.join("\n"));
+
+      // Phase 3追加: やること候補が全て処理されたら「3つだけを更新しますか？」ダイアログを表示
+      if (result.should_prompt_daily_focus_update) {
+        setShowUpdateDailyFocusDialog(true);
+      }
     } catch (error) {
       console.error("Failed to apply candidate:", error);
       showToast("適用に失敗しました", "warning");
+    }
+  };
+
+  // Phase 3追加: 3つだけを更新
+  const handleUpdateDailyFocusFromDialog = async () => {
+    setIsUpdatingDailyFocus(true);
+    try {
+      await fetch('/api/internal/calc-today-focus', { method: 'POST' });
+      showToast("3つだけを更新しました", "success");
+      setShowUpdateDailyFocusDialog(false);
+      await fetchData();
+    } catch (error) {
+      console.error("Failed to update daily focus:", error);
+      showToast("更新に失敗しました", "warning");
+    } finally {
+      setIsUpdatingDailyFocus(false);
     }
   };
 
@@ -384,6 +442,196 @@ export default function MainPage() {
     } catch (error) {
       console.error("Failed to skip candidate:", error);
     }
+  };
+
+  // やること詳細モーダルを開く
+  const handleOpenTaskDetail = (task: Task) => {
+    setSelectedTaskForDetail(task);
+    setEditingTaskTitle(task.title);
+    // due_typeからdue_dateを推測（簡易対応）
+    const today = new Date();
+    if (task.due_type === "today") {
+      setEditingTaskDueDate(today.toISOString().split("T")[0]);
+    } else if (task.due_type === "tomorrow") {
+      const tomorrow = new Date(today);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      setEditingTaskDueDate(tomorrow.toISOString().split("T")[0]);
+    } else {
+      setEditingTaskDueDate("");
+    }
+    setEditingTaskNextStep(task.next_step || "");
+  };
+
+  // やること詳細モーダルを閉じる
+  const handleCloseTaskDetail = () => {
+    setSelectedTaskForDetail(null);
+    setEditingTaskTitle("");
+    setEditingTaskDueDate("");
+    setEditingTaskNextStep("");
+    setSwipeStartX(null);
+    setSwipeCurrentX(null);
+  };
+
+  // やることを更新（デバウンス）
+  useEffect(() => {
+    if (!selectedTaskForDetail) return;
+
+    const timer = setTimeout(async () => {
+      try {
+        await fetch(`/api/tasks/${selectedTaskForDetail.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: editingTaskTitle,
+            next_step: editingTaskNextStep || null,
+          }),
+        });
+      } catch (error) {
+        console.error("Failed to update task:", error);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [editingTaskTitle, editingTaskNextStep, selectedTaskForDetail]);
+
+  // やることを完了（詳細モーダルから）
+  const handleCompleteTaskFromDetail = async () => {
+    if (!selectedTaskForDetail) return;
+    try {
+      await fetch(`/api/tasks/${selectedTaskForDetail.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "done", completed_at: new Date().toISOString() }),
+      });
+      showToast("完了しました", "success");
+      handleCloseTaskDetail();
+      fetchData();
+    } catch (error) {
+      console.error("Failed to complete task:", error);
+      showToast("完了に失敗しました", "warning");
+    }
+  };
+
+  // やることを削除（詳細モーダルから）
+  const handleDeleteTaskFromDetail = async () => {
+    if (!selectedTaskForDetail) return;
+    try {
+      await fetch(`/api/tasks/${selectedTaskForDetail.id}`, {
+        method: "DELETE",
+      });
+      showToast("削除しました", "success");
+      handleCloseTaskDetail();
+      fetchData();
+    } catch (error) {
+      console.error("Failed to delete task:", error);
+      showToast("削除に失敗しました", "warning");
+    }
+  };
+
+  // スワイプ開始
+  const handleTouchStart = (e: React.TouchEvent) => {
+    setSwipeStartX(e.touches[0].clientX);
+    setSwipeCurrentX(e.touches[0].clientX);
+  };
+
+  // スワイプ中
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (swipeStartX === null) return;
+    setSwipeCurrentX(e.touches[0].clientX);
+  };
+
+  // スワイプ終了
+  const handleTouchEnd = () => {
+    if (swipeStartX === null || swipeCurrentX === null) return;
+
+    const diff = swipeCurrentX - swipeStartX;
+    const threshold = 100; // スワイプ判定閾値
+
+    if (diff > threshold) {
+      // 右スワイプ → 完了
+      handleCompleteTaskFromDetail();
+    } else if (diff < -threshold) {
+      // 左スワイプ → 削除
+      handleDeleteTaskFromDetail();
+    }
+
+    setSwipeStartX(null);
+    setSwipeCurrentX(null);
+  };
+
+  // スワイプのオフセット計算
+  const getSwipeOffset = () => {
+    if (swipeStartX === null || swipeCurrentX === null) return 0;
+    return swipeCurrentX - swipeStartX;
+  };
+
+  // やること完了（左側パネル用）
+  const handleCompleteTodoInPanel = async (todoId: string) => {
+    try {
+      await fetch(`/api/tasks/${todoId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "done", completed_at: new Date().toISOString() }),
+      });
+      showToast("完了しました", "success");
+      // リストから削除
+      setTodos((prev) => prev.filter((t) => t.id !== todoId));
+      // データ再取得（3つだけも更新されるため）
+      fetchData();
+    } catch (error) {
+      console.error("Failed to complete todo:", error);
+      showToast("完了に失敗しました", "warning");
+    }
+  };
+
+  // やること削除（左側パネル用）
+  const handleDeleteTodoInPanel = async (todoId: string) => {
+    try {
+      await fetch(`/api/tasks/${todoId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "deleted" }),
+      });
+      showToast("削除しました", "success");
+      // リストから削除
+      setTodos((prev) => prev.filter((t) => t.id !== todoId));
+      // データ再取得
+      fetchData();
+    } catch (error) {
+      console.error("Failed to delete todo:", error);
+      showToast("削除に失敗しました", "warning");
+    }
+  };
+
+  // やることリストのスワイプハンドラ
+  const handleTodoSwipeStart = (todoId: string, clientX: number) => {
+    setSwipingTodoId(todoId);
+    setTodoSwipeX(0);
+    setSwipeStartX(clientX);
+  };
+
+  const handleTodoSwipeMove = (clientX: number) => {
+    if (swipeStartX === null || !swipingTodoId) return;
+    const diff = clientX - swipeStartX;
+    setTodoSwipeX(diff);
+  };
+
+  const handleTodoSwipeEnd = async () => {
+    if (!swipingTodoId) return;
+    const threshold = 100; // スワイプ閾値
+
+    if (todoSwipeX > threshold) {
+      // 右スワイプ → 完了
+      await handleCompleteTodoInPanel(swipingTodoId);
+    } else if (todoSwipeX < -threshold) {
+      // 左スワイプ → 削除
+      await handleDeleteTodoInPanel(swipingTodoId);
+    }
+
+    // 状態リセット
+    setSwipingTodoId(null);
+    setTodoSwipeX(0);
+    setSwipeStartX(null);
   };
 
   // 3つのスロットを作成（空の場合は null）
@@ -419,36 +667,43 @@ export default function MainPage() {
       {/* ===== PC版: 左側メモ (74%) / 右側メイン情報 (26%) ===== */}
       {/* ===== モバイル: 今日の3つのみ表示 ===== */}
 
-      {/* 左側: メモエリア (PCのみ表示、74%) */}
+      {/* 左側: 雑メモエリア (PCのみ表示、74%) - Phase 2: 未整理 / やること */}
       <div className="hidden lg:flex lg:w-[74%] flex-col">
-        {/* メモヘッダー */}
-        <div className="flex items-center gap-4 mb-4">
-          <h1 className="text-[28px] font-bold text-text-primary mb-0">メモ</h1>
+        {/* 雑メモヘッダー: PC版はタイトルの下にサブタブを配置 */}
+        <div className="mb-4">
+          <h1 className="text-[28px] font-bold text-text-primary mb-3">雑メモ</h1>
           <div className="flex items-center gap-2">
-            <AIButton
-              onClick={handleMemoSort}
-              disabled={isSorting || sortDone || !unsortedText.trim()}
-              size="sm"
-            >
-              {isSorting ? "整理中..." : sortDone ? "整理完了" : "AIで整理提案"}
-            </AIButton>
             <button
               onClick={() => setMemoTab("unsorted")}
               className={`chip ${memoTab === "unsorted" ? "chip-active" : "chip-default"}`}
             >
               未整理
-            </button>
-            <button
-              onClick={() => setMemoTab("sorted")}
-              className={`chip ${memoTab === "sorted" ? "chip-active" : "chip-default"}`}
-            >
-              整理済み
-              {sortedText.trim() && (
+              {unsortedText.trim() && (
                 <span className="ml-1 text-xs opacity-70">
-                  ({sortedText.trim().split("\n").filter(line => line.trim()).length})
+                  ({unsortedText.trim().split("\n").filter(line => line.trim()).length})
                 </span>
               )}
             </button>
+            <button
+              onClick={() => setMemoTab("todo")}
+              className={`chip ${memoTab === "todo" ? "chip-active" : "chip-default"}`}
+            >
+              やること
+              {todos.length > 0 && (
+                <span className="ml-1 text-xs opacity-70">
+                  ({todos.length})
+                </span>
+              )}
+            </button>
+            {memoTab === "unsorted" && (
+              <AIButton
+                onClick={handleMemoSort}
+                disabled={isSorting || sortDone || !unsortedText.trim()}
+                size="sm"
+              >
+                {isSorting ? "整理中..." : sortDone ? "整理完了" : "AIで整理提案"}
+              </AIButton>
+            )}
           </div>
         </div>
 
@@ -473,21 +728,21 @@ export default function MainPage() {
                   <div className="flex-1">
                     <span
                       className={`text-xs px-2 py-0.5 rounded mr-2 ${
-                        candidate.suggested_type === "task"
+                        candidate.kind === "todo"
                           ? "bg-terracotta/20 text-terracotta"
                           : "bg-mustard/20 text-mustard"
                       }`}
                     >
-                      {candidate.suggested_type === "task" ? "タスク" : "ナレッジ"}
+                      {candidate.kind === "todo" ? "やること" : "ノート"}
                     </span>
                     <span className="text-sm">{candidate.title}</span>
                   </div>
                   <div className="flex gap-2">
                     <button
-                      onClick={() => handleApplyCandidate(candidate, candidate.suggested_type)}
+                      onClick={() => handleApplyCandidate(candidate, candidate.kind === "todo" ? "task" : "note")}
                       className="text-xs px-2 py-1 bg-terracotta text-white rounded"
                     >
-                      適用
+                      {candidate.kind === "todo" ? "タスクへ" : "ノートへ"}
                     </button>
                     <button
                       onClick={() => handleSkipCandidate(candidate)}
@@ -502,8 +757,8 @@ export default function MainPage() {
           </div>
         )}
 
-        {/* メモ入力エリア */}
-        <div className="flex-1 p-4">
+        {/* コンテンツエリア */}
+        <div className="flex-1 p-4 overflow-hidden">
           {memoTab === "unsorted" ? (
             <textarea
               value={unsortedText}
@@ -512,12 +767,97 @@ export default function MainPage() {
               className="w-full h-full resize-none p-4 rounded-lg border border-divider bg-white focus:border-terracotta focus:outline-none text-base lg:text-lg"
             />
           ) : (
-            <textarea
-              value={sortedText}
-              onChange={(e) => setSortedText(e.target.value)}
-              placeholder="整理済みのメモ..."
-              className="w-full h-full resize-none p-4 rounded-lg border border-divider bg-white focus:border-terracotta focus:outline-none text-base lg:text-lg"
-            />
+            /* やることリスト */
+            <div className="h-full overflow-auto space-y-2">
+              {todos.length === 0 ? (
+                <div className="flex items-center justify-center h-full">
+                  <p className="text-text-secondary">やることがありません</p>
+                </div>
+              ) : (
+                todos.map((todo) => {
+                  const dueType = getDueTypeFromDate(todo.due_date);
+                  // TodoをTask形式に変換してモーダルを開く
+                  const handleTodoClick = () => {
+                    const taskLike: Task = {
+                      id: todo.id,
+                      user_id: "",
+                      title: todo.title,
+                      status: "active",
+                      next_step: todo.next_step,
+                      due_type: dueType,
+                      due_at: todo.due_date,
+                      estimate_min: null,
+                      created_at: todo.created_at,
+                      updated_at: todo.created_at,
+                      completed_at: null,
+                      category: "",
+                      completed_next_steps: [],
+                      completion_criteria: null,
+                      last_touched_at: null,
+                      priority_score: null,
+                    };
+                    handleOpenTaskDetail(taskLike);
+                  };
+                  const isCurrentSwiping = swipingTodoId === todo.id;
+                  const swipeOffset = isCurrentSwiping ? todoSwipeX : 0;
+                  const showCompleteHint = swipeOffset > 50;
+                  const showDeleteHint = swipeOffset < -50;
+
+                  return (
+                    <div
+                      key={todo.id}
+                      className="relative overflow-hidden rounded-lg"
+                    >
+                      {/* スワイプ背景（完了: 右スワイプ） */}
+                      <div className={`absolute inset-0 flex items-center justify-start pl-4 bg-green-500 transition-opacity ${showCompleteHint ? 'opacity-100' : 'opacity-0'}`}>
+                        <span className="text-white font-medium">完了</span>
+                      </div>
+                      {/* スワイプ背景（削除: 左スワイプ） */}
+                      <div className={`absolute inset-0 flex items-center justify-end pr-4 bg-red-500 transition-opacity ${showDeleteHint ? 'opacity-100' : 'opacity-0'}`}>
+                        <span className="text-white font-medium">削除</span>
+                      </div>
+                      {/* カード本体 */}
+                      <div
+                        className="card p-4 cursor-pointer hover:bg-gray-50 transition-colors relative bg-white"
+                        style={{
+                          transform: `translateX(${swipeOffset}px)`,
+                          transition: isCurrentSwiping ? 'none' : 'transform 0.3s ease-out',
+                        }}
+                        onClick={handleTodoClick}
+                        onTouchStart={(e) => handleTodoSwipeStart(todo.id, e.touches[0].clientX)}
+                        onTouchMove={(e) => handleTodoSwipeMove(e.touches[0].clientX)}
+                        onTouchEnd={handleTodoSwipeEnd}
+                      >
+                        {/* タイトル */}
+                        <p className="text-base text-text-primary font-medium line-clamp-2">
+                          {todo.title}
+                        </p>
+                        {/* 次の一手 */}
+                        {todo.next_step && (
+                          <p className="text-sm text-terracotta mt-1 line-clamp-1">
+                            → {todo.next_step}
+                          </p>
+                        )}
+                        {/* メタ情報 */}
+                        <div className="flex gap-2 mt-2">
+                          <span className={`text-xs px-2 py-0.5 rounded ${
+                            dueType === "overdue" ? "bg-red-100 text-red-700" :
+                            dueType === "today" ? "bg-terracotta/20 text-terracotta" :
+                            dueType === "tomorrow" ? "bg-mustard/20 text-mustard" :
+                            "bg-gray-100 text-gray-600"
+                          }`}>
+                            {dueType === "overdue" ? "期限超過" :
+                             dueType === "today" ? "今日" :
+                             dueType === "tomorrow" ? "明日" :
+                             dueType === "week" ? "今週" : "いつか"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -548,37 +888,47 @@ export default function MainPage() {
                 task={task}
                 position={index + 1}
                 onFocusClick={handleFocusClick}
+                onCardClick={handleOpenTaskDetail}
               />
             ))}
           </div>
         </div>
 
-        {/* 待ち中とスケジュールを横2列 (PC/モバイル共通) */}
-        <div className="flex gap-3">
-          {/* 待ち中セクション */}
-          {waitingTasks.length > 0 && (
-            <div className="flex-1">
-              <h3 className="text-base font-medium text-text-primary mb-2">
-                待ち中
-              </h3>
+        {/* 待ち中 & スケジュール（2カラム） */}
+        <div className="grid grid-cols-2 gap-3">
+          {/* 待ち中 */}
+          <div>
+            <h3 className="text-base font-medium text-text-primary mb-2">
+              待ち中
+              {waitingTasks.length > 0 && (
+                <span className="ml-1 text-xs text-text-secondary">({waitingTasks.length})</span>
+              )}
+            </h3>
+            {waitingTasks.length > 0 ? (
               <div className="space-y-2">
                 {waitingTasks.slice(0, 3).map((task) => (
-                  <div
-                    key={task.id}
-                    onClick={() => handleWaitingTaskClick(task)}
-                    className="card cursor-pointer py-3 px-3"
-                  >
-                    <p className="text-sm text-text-primary line-clamp-2">
+                  <div key={task.id} className="card py-2 px-3">
+                    <p className="text-sm text-text-primary line-clamp-2 mb-1">
                       {task.title}
                     </p>
+                    <button
+                      onClick={() => handleReleaseWaiting(task.id)}
+                      className="text-xs text-dusty hover:text-dusty/80"
+                    >
+                      解除
+                    </button>
                   </div>
                 ))}
               </div>
-            </div>
-          )}
+            ) : (
+              <div className="card py-3 px-3">
+                <p className="text-sm text-text-secondary">なし</p>
+              </div>
+            )}
+          </div>
 
-          {/* 今日のスケジュール */}
-          <div className="flex-1">
+          {/* スケジュール */}
+          <div>
             <h3 className="text-base font-medium text-text-primary mb-2">
               スケジュール
               {calendarSource === "google" && (
@@ -588,7 +938,7 @@ export default function MainPage() {
             {upcomingEvents.length > 0 ? (
               <div className="space-y-2">
                 {upcomingEvents.slice(0, 3).map((event) => (
-                  <div key={event.id} className="card py-3 px-3">
+                  <div key={event.id} className="card py-2 px-3">
                     <div className="text-xs text-text-secondary mb-1">
                       {event.isAllDay
                         ? "終日"
@@ -613,14 +963,6 @@ export default function MainPage() {
         </div>
       </div>
 
-      {/* 待ち解除ダイアログ */}
-      <WaitingReleaseDialog
-        task={selectedWaitingTask}
-        isOpen={isDialogOpen}
-        onClose={handleCloseDialog}
-        onRelease={handleReleaseWaiting}
-      />
-
       {/* 集中モード */}
       {focusTask && (
         <FocusMode
@@ -628,8 +970,146 @@ export default function MainPage() {
           isOpen={isFocusModeOpen}
           onClose={handleCloseFocusMode}
           onComplete={handleCompleteTask}
-          onWaiting={handleSetWaiting}
+          onWaiting={handleWaitingTask}
+          onRefresh={fetchData}
         />
+      )}
+
+      {/* やること詳細モーダル */}
+      {selectedTaskForDetail && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+          onClick={handleCloseTaskDetail}
+        >
+          <div
+            className="bg-white rounded-lg p-6 max-w-md w-full mx-4 shadow-xl relative overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            style={{
+              transform: `translateX(${getSwipeOffset()}px)`,
+              transition: swipeStartX ? "none" : "transform 0.3s ease-out",
+            }}
+          >
+            {/* スワイプ背景インジケーター */}
+            {getSwipeOffset() > 50 && (
+              <div className="absolute inset-y-0 left-0 w-20 bg-green-500/20 flex items-center justify-center">
+                <span className="text-green-600 font-bold">完了</span>
+              </div>
+            )}
+            {getSwipeOffset() < -50 && (
+              <div className="absolute inset-y-0 right-0 w-20 bg-red-500/20 flex items-center justify-center">
+                <span className="text-red-600 font-bold">削除</span>
+              </div>
+            )}
+
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg font-bold text-text-primary">やること詳細</h3>
+              <button
+                onClick={handleCloseTaskDetail}
+                className="text-text-secondary hover:text-text-primary"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* やること名 */}
+            <div className="mb-4">
+              <label className="block text-sm text-text-secondary mb-1">やること名</label>
+              <input
+                type="text"
+                value={editingTaskTitle}
+                onChange={(e) => setEditingTaskTitle(e.target.value)}
+                className="w-full px-3 py-2 border border-divider rounded-lg focus:border-terracotta focus:outline-none"
+              />
+            </div>
+
+            {/* 期限 */}
+            <div className="mb-4">
+              <label className="block text-sm text-text-secondary mb-1">期限</label>
+              <input
+                type="date"
+                value={editingTaskDueDate}
+                onChange={(e) => setEditingTaskDueDate(e.target.value)}
+                className="w-full px-3 py-2 border border-divider rounded-lg focus:border-terracotta focus:outline-none"
+              />
+            </div>
+
+            {/* 次の一手 */}
+            <div className="mb-6">
+              <label className="block text-sm text-text-secondary mb-1">次の一手</label>
+              <textarea
+                value={editingTaskNextStep}
+                onChange={(e) => setEditingTaskNextStep(e.target.value)}
+                rows={2}
+                className="w-full px-3 py-2 border border-divider rounded-lg focus:border-terracotta focus:outline-none resize-none"
+              />
+            </div>
+
+            {/* 集中するボタン */}
+            <button
+              onClick={() => {
+                handleCloseTaskDetail();
+                handleFocusClick(selectedTaskForDetail);
+              }}
+              className="w-full mb-4 py-3 bg-gradient-to-r from-[#c4785c] to-[#d4a84b] text-white rounded-lg font-medium hover:opacity-90 transition-all"
+            >
+              集中する
+            </button>
+
+            {/* スワイプヒント（モバイルのみ） */}
+            <p className="text-xs text-text-secondary text-center mb-4 lg:hidden">
+              ← 左スワイプで削除 / 右スワイプで完了 →
+            </p>
+
+            {/* アクションボタン（PC用） */}
+            <div className="flex gap-3">
+              <button
+                onClick={handleDeleteTaskFromDetail}
+                className="flex-1 px-4 py-3 bg-gray-100 text-red-600 rounded-lg font-medium hover:bg-red-100"
+              >
+                削除
+              </button>
+              <button
+                onClick={handleCompleteTaskFromDetail}
+                className="flex-1 px-4 py-3 bg-terracotta text-white rounded-lg font-medium hover:bg-terracotta/90"
+              >
+                完了
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Phase 3追加: 3つだけを更新しますか？ダイアログ */}
+      {showUpdateDailyFocusDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="bg-white rounded-lg p-6 max-w-sm mx-4 shadow-xl">
+            <h3 className="text-lg font-bold text-text-primary mb-4">
+              3つだけを更新しますか？
+            </h3>
+            <p className="text-sm text-text-secondary mb-6">
+              やることが追加されました。AIで「3つだけ」を再選定しますか？
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowUpdateDailyFocusDialog(false)}
+                disabled={isUpdatingDailyFocus}
+                className="flex-1 px-4 py-3 bg-surface text-text-primary rounded-lg font-medium disabled:opacity-50"
+              >
+                キャンセル
+              </button>
+              <button
+                onClick={handleUpdateDailyFocusFromDialog}
+                disabled={isUpdatingDailyFocus}
+                className="flex-1 px-4 py-3 bg-terracotta text-white rounded-lg font-medium disabled:opacity-50"
+              >
+                {isUpdatingDailyFocus ? '更新中...' : 'OK'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

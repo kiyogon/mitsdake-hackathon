@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
-import { buildNextStepWithHistoryPrompt, TaskForNextStepWithHistory } from '@/lib/ai/prompts';
-import { parseNextStepResponse, AIParseError } from '@/lib/ai/parser';
-import { callGeminiWithFallback } from '@/lib/ai/client';
+import { generateNextStepWithAI } from '@/lib/ai/gemini-v2';
 
 // POST: 候補を適用（タスクまたはナレッジに変換）
 export async function POST(request: NextRequest) {
@@ -23,12 +21,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 候補を取得
+    // auth.users.id と users.id は同じ
+    const internalUserId = userId;
+
+    // 候補を取得（sorting_candidates_v2テーブル、内部user_idを使用）
     const { data: candidate, error: fetchError } = await supabase
-      .from('sorting_candidates')
+      .from('sorting_candidates_v2')
       .select('*')
       .eq('id', candidateId)
-      .eq('user_id', userId)
+      .eq('user_id', internalUserId)
       .single();
 
     if (fetchError || !candidate) {
@@ -48,109 +49,102 @@ export async function POST(request: NextRequest) {
     let result;
 
     if (action === 'delete' || action === 'skip') {
-      // 候補を削除/スキップ
+      // スキップ: 雑メモに元のテキストを戻す
+      const { data: rawMemo } = await supabase
+        .from('raw_memos')
+        .select('content')
+        .eq('user_id', internalUserId)
+        .single();
+
+      const newContent = (rawMemo?.content || '') + '\n' + candidate.original_text;
+
       await supabase
-        .from('sorting_candidates')
+        .from('raw_memos')
+        .upsert({
+          user_id: internalUserId,
+          content: newContent.trim(),
+          updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id' });
+
+      await supabase
+        .from('sorting_candidates_v2')
         .update({
-          status: 'deleted',
+          status: 'skipped',
           applied_at: new Date().toISOString(),
         })
         .eq('id', candidateId);
 
-      result = { action: 'deleted', candidateId };
+      result = { action: 'skipped', candidateId };
     } else {
-      // タスクまたはナレッジとして適用
-      const targetType = action === 'task' ? 'task' : action === 'knowledge' ? 'knowledge' : candidate.suggested_type;
+      // タスクまたはノートとして適用
+      // action: 'task' または 'note' が明示的に指定されていればそれを使用、なければcandidate.kindを使用
+      const targetType = action === 'task' || action === 'todo' ? 'todo' : action === 'note' ? 'note' : candidate.kind;
 
-      if (targetType === 'task') {
-        // ユーザープロファイルを取得
-        const { data: profile } = await supabase
-          .from('user_profiles')
-          .select('profile_summary')
-          .eq('user_id', userId)
-          .single();
+      if (targetType === 'todo') {
+        // todosテーブルにタスクを作成（内部user_idを使用）
+        // sorting_candidates_v2のsuggested_due_dateを使用
+        const dueDate = candidate.suggested_due_date ?? null;
 
-        const profileSummary = profile?.profile_summary || undefined;
-
-        // タスクを作成
-        const { data: newTask, error: taskError } = await supabase
-          .from('tasks')
+        const { data: newTodo, error: todoError } = await supabase
+          .from('todos')
           .insert({
-            user_id: userId,
+            user_id: internalUserId, // 内部user_idを使用
             title: candidate.title,
-            category: 'その他',
             status: 'active',
-            due_type: candidate.due_type ?? 'someday',
-            estimate_min: 30,
+            due_date: dueDate,
+            last_action_at: new Date().toISOString(),
           })
           .select()
           .single();
 
-        if (taskError) {
-          throw taskError;
+        if (todoError) {
+          throw todoError;
         }
 
         // AIで次の一手を生成
         let generatedNextStep = null;
         try {
-          const taskForPrompt: TaskForNextStepWithHistory = {
-            id: newTask.id,
-            title: newTask.title,
-            next_step: null,
-            done_definition: null,
-            category: newTask.category,
-            completed_next_steps: [],
-          };
+          const nextStep = await generateNextStepWithAI(newTodo.title, null);
 
-          const prompt = buildNextStepWithHistoryPrompt(taskForPrompt, profileSummary);
-          const aiResponse = await callGeminiWithFallback(prompt);
-          const aiResult = parseNextStepResponse(aiResponse);
-
-          // タスクを更新
+          // todosを更新
           await supabase
-            .from('tasks')
+            .from('todos')
             .update({
-              next_step: aiResult.next_step,
-              completion_criteria: aiResult.done_definition,
+              next_step: nextStep,
               updated_at: new Date().toISOString(),
             })
-            .eq('id', newTask.id);
+            .eq('id', newTodo.id);
 
-          generatedNextStep = aiResult.next_step;
-          newTask.next_step = aiResult.next_step;
-          newTask.completion_criteria = aiResult.done_definition;
+          generatedNextStep = nextStep;
+          newTodo.next_step = nextStep;
         } catch (aiError) {
-          if (aiError instanceof AIParseError) {
-            console.error('AI parse error:', aiError.rawResponse);
-          } else {
-            console.error('Failed to generate next step:', aiError);
-          }
+          console.error('Failed to generate next step:', aiError);
           // エラーでも続行（次の一手なしでタスク作成済み）
         }
 
-        result = { action: 'task', taskId: newTask.id, task: newTask, generatedNextStep };
+        result = { action: 'todo', todoId: newTodo.id, todo: newTodo, generatedNextStep };
       } else {
-        // ナレッジを作成
-        const { data: newKnowledge, error: knowledgeError } = await supabase
-          .from('knowledge_items')
+        // notesテーブルにノートを作成（内部user_idを使用）
+        const { data: newNote, error: noteError } = await supabase
+          .from('notes')
           .insert({
-            user_id: userId,
-            title: candidate.title,
-            stage: 'trial',
+            user_id: internalUserId,
+            content: candidate.title,
+            pinned: false,
           })
           .select()
           .single();
 
-        if (knowledgeError) {
-          throw knowledgeError;
+        if (noteError) {
+          throw noteError;
         }
 
-        result = { action: 'knowledge', knowledgeId: newKnowledge.id, knowledge: newKnowledge };
+        result = { action: 'note', noteId: newNote.id, note: newNote };
       }
 
       // 候補を適用済みに更新
       await supabase
-        .from('sorting_candidates')
+        .from('sorting_candidates_v2')
         .update({
           status: 'applied',
           applied_at: new Date().toISOString(),
@@ -158,7 +152,57 @@ export async function POST(request: NextRequest) {
         .eq('id', candidateId);
     }
 
-    return NextResponse.json(result);
+    // 適用後、残りの pending 候補数をチェック（全体）
+    const { count: pendingTodoCount } = await supabase
+      .from('sorting_candidates_v2')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', internalUserId)
+      .eq('status', 'pending')
+      .eq('kind', 'todo');
+
+    const { count: pendingNoteCount } = await supabase
+      .from('sorting_candidates_v2')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', internalUserId)
+      .eq('status', 'pending')
+      .eq('kind', 'note');
+
+    // 現在のセッションのpending/applied候補数をチェック
+    let sessionPendingTodoCount = 0;
+    let appliedTodoCount = 0;
+    if (candidate.session_id) {
+      const { count: pendingCount } = await supabase
+        .from('sorting_candidates_v2')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', internalUserId)
+        .eq('status', 'pending')
+        .eq('kind', 'todo')
+        .eq('session_id', candidate.session_id);
+      sessionPendingTodoCount = pendingCount || 0;
+
+      const { count: appliedCount } = await supabase
+        .from('sorting_candidates_v2')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', internalUserId)
+        .eq('status', 'applied')
+        .eq('kind', 'todo')
+        .eq('session_id', candidate.session_id);
+      appliedTodoCount = appliedCount || 0;
+    }
+
+    // レスポンスにダイアログ表示フラグを追加
+    // 現在のセッションのやること候補が全て処理され、1件以上適用された場合
+    const shouldPromptDailyFocusUpdate = (
+      sessionPendingTodoCount === 0 &&
+      appliedTodoCount > 0
+    );
+
+    return NextResponse.json({
+      ...result,
+      pending_todo_count: pendingTodoCount || 0,
+      pending_note_count: pendingNoteCount || 0,
+      should_prompt_daily_focus_update: shouldPromptDailyFocusUpdate,
+    });
   } catch (error) {
     console.error('POST /api/internal/apply-candidate error:', error);
     return NextResponse.json(
@@ -177,8 +221,8 @@ export async function DELETE(request: NextRequest) {
     const supabase = supabaseAdmin;
     const { searchParams } = new URL(request.url);
     const candidateId = searchParams.get('candidateId');
-    const createdTaskId = searchParams.get('taskId');
-    const createdKnowledgeId = searchParams.get('knowledgeId');
+    const createdTodoId = searchParams.get('todoId');
+    const createdNoteId = searchParams.get('noteId');
 
     if (!candidateId) {
       return NextResponse.json(
@@ -187,9 +231,9 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    // 候補を取得
+    // 候補を取得（sorting_candidates_v2テーブル）
     const { data: candidate } = await supabase
-      .from('sorting_candidates')
+      .from('sorting_candidates_v2')
       .select('*')
       .eq('id', candidateId)
       .single();
@@ -221,16 +265,16 @@ export async function DELETE(request: NextRequest) {
     }
 
     // 作成されたアイテムを削除
-    if (createdTaskId) {
-      await supabase.from('tasks').delete().eq('id', createdTaskId);
+    if (createdTodoId) {
+      await supabase.from('todos').delete().eq('id', createdTodoId);
     }
-    if (createdKnowledgeId) {
-      await supabase.from('knowledge_items').delete().eq('id', createdKnowledgeId);
+    if (createdNoteId) {
+      await supabase.from('notes').delete().eq('id', createdNoteId);
     }
 
     // 候補を元に戻す
     await supabase
-      .from('sorting_candidates')
+      .from('sorting_candidates_v2')
       .update({
         status: 'pending',
         applied_at: null,
