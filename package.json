@@ -34,7 +34,9 @@
     "zustand": "5.0.9"
   },
   "devDependencies": {
+    "@playwright/test": "^1.57.0",
     "@types/react": "19.2.7",
+    "dotenv": "^17.2.3",
     "eslint": "9.39.2",
     "eslint-config-next": "16.1.1",
     "msw": "2.12.6",

@@ -117,8 +117,9 @@ export default function MemoPage() {
   }, [memoData?.unsorted]);
 
   // Invalidate all v1 queries (used for refetch after mutations)
-  const fetchData = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: ['v1'] });
+  // await を除去してバックグラウンドで再フェッチ（UI即時更新）
+  const fetchData = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['v1'] });
   }, [queryClient]);
 
   // Supabase Realtimeでデータ変更を購読

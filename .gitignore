@@ -18,6 +18,11 @@ out/
 
 # Testing
 .playwright-mcp/
+tests/e2e/.auth/user.json
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
 
 # MCP (personal config)
 .mcp.json

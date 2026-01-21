@@ -48,7 +48,7 @@ function convertTodoToTask(todo: Record<string, unknown>) {
   return {
     ...todo,
     due_type: computeDueType(todo.due_date as string | null),
-    estimate_min: null,
+    estimate_min: todo.estimate_min ?? null,
     category: "その他",
     completion_criteria: null,
     last_touched_at: todo.last_action_at,
@@ -139,6 +139,7 @@ export async function PUT(request: NextRequest, context: RouteParams) {
     }
 
     if (body.next_step !== undefined) updateData.next_step = body.next_step;
+    if (body.estimate_min !== undefined) updateData.estimate_min = body.estimate_min;
 
     // last_action_at を更新
     updateData.last_action_at = new Date().toISOString();

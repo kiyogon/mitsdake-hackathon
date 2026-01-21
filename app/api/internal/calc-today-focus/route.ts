@@ -105,55 +105,49 @@ export async function POST(request: NextRequest) {
         });
     }
 
-    // 選択された3つのタスクに対して次の一手を並列生成
+    // 選択された3つのタスク
     const top3Tasks = selectedTasks.slice(0, 3);
-    const generatePromises = top3Tasks.map(async (st) => {
-      const todoId = st.task.id;
-      const title = st.task.title;
 
-      try {
-        // AIで新しい次の一手を生成
-        const nextStep = await generateNextStepWithAI(title, null);
-        return { todoId, nextStep, success: true };
-      } catch (error) {
-        console.error(`Failed to generate next step for todo ${todoId}:`, error);
-        return { todoId, nextStep: null, success: false };
-      }
-    });
-
-    const generationResults = await Promise.all(generatePromises);
-    const successfulResults = generationResults.filter((r) => r.success && r.nextStep);
-
-    // DB更新を並列実行（各タスクごとに異なる next_step を設定するため）
-    const updateTimestamp = new Date().toISOString();
-    const updatePromises = successfulResults.map((result) =>
-      supabase
-        .from('todos')
-        .update({
-          next_step: result.nextStep,
-          updated_at: updateTimestamp,
-        })
-        .eq('id', result.todoId)
-    );
-
-    await Promise.all(updatePromises);
-
-    const generatedNextSteps = successfulResults.map((r) => ({
-      taskId: r.todoId,
-      nextStep: r.nextStep!,
-    }));
-
-    return NextResponse.json({
+    // 即座にレスポンスを返却（AI生成は待たない）
+    const responsePayload = {
       message: '今やる3つを更新しました',
       date: today,
-      focus: selectedTasks.slice(0, 3).map((st) => ({
+      focus: top3Tasks.map((st) => ({
         id: st.task.id,
         title: st.task.title,
         score: Math.round(st.score * 100) / 100,
-        nextStep: generatedNextSteps.find((g) => g.taskId === st.task.id)?.nextStep,
+        nextStep: st.task.next_step, // 既存の次の一手を返す（AI生成は後から）
       })),
-      generatedNextSteps: generatedNextSteps.length,
-    });
+      generatedNextSteps: 0, // バックグラウンドで生成するため0
+    };
+
+    // AI生成をバックグラウンドで実行（レスポンス返却後）
+    // Vercel Functions では即時実行の非同期関数で対応
+    (async () => {
+      const generatePromises = top3Tasks.map(async (st) => {
+        const todoId = st.task.id;
+        const title = st.task.title;
+
+        try {
+          // AIで新しい次の一手を生成
+          const nextStep = await generateNextStepWithAI(title, null);
+          // DB更新
+          await supabase
+            .from('todos')
+            .update({
+              next_step: nextStep,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', todoId);
+        } catch (error) {
+          console.error(`Failed to generate next step for todo ${todoId} (background):`, error);
+        }
+      });
+
+      await Promise.all(generatePromises);
+    })();
+
+    return NextResponse.json(responsePayload);
   } catch (error) {
     console.error('POST /api/internal/calc-today-focus error:', error);
     return NextResponse.json(

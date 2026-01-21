@@ -209,13 +209,28 @@ export default function MainPage() {
   const [todoSwipeX, setTodoSwipeX] = useState<number>(0);
 
   // Invalidate all v1 queries (used for refetch after mutations)
-  const fetchData = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: ['v1'] });
+  // await を除去してバックグラウンドで再フェッチ（UI即時更新）
+  const fetchData = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['v1'] });
   }, [queryClient]);
 
   // Supabase Realtimeでデータ変更を購読
   useMainPageRealtime(fetchData);
   useMemoPageRealtime(fetchData);
+
+  // プリフェッチ: メインページ表示中に他ページのデータを事前取得
+  useEffect(() => {
+    // tasks ページ用データをバックグラウンドでプリフェッチ
+    queryClient.prefetchQuery({
+      queryKey: ['v1', 'tasks', 'all'],
+      queryFn: async () => {
+        const res = await fetch('/api/tasks?status=active,waiting,someday');
+        if (!res.ok) throw new Error('Failed to prefetch tasks');
+        return res.json();
+      },
+      staleTime: 30 * 1000,
+    });
+  }, [queryClient]);
 
   // メモ保存（デバウンス）- 初回ロード時は保存しない
   const [memoInitialized, setMemoInitialized] = useState(false);

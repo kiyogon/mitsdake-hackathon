@@ -22,8 +22,9 @@ export default function TasksPage() {
   const [categoryFilter, setCategoryFilter] = useState("すべて");
 
   // Invalidate queries (used for refetch after mutations)
-  const fetchTasks = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: ['v1'] });
+  // await を除去してバックグラウンドで再フェッチ（UI即時更新）
+  const fetchTasks = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['v1'] });
   }, [queryClient]);
 
   // Supabase Realtimeでデータ変更を購読

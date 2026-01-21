@@ -45,12 +45,13 @@ export default function KnowledgePage() {
   const [newTagName, setNewTagName] = useState("");
 
   // Invalidate queries (used for refetch after mutations)
-  const fetchItems = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: ['v1', 'knowledge'] });
+  // await を除去してバックグラウンドで再フェッチ（UI即時更新）
+  const fetchItems = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['v1', 'knowledge'] });
   }, [queryClient]);
 
-  const fetchTags = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: ['v1', 'tags'] });
+  const fetchTags = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['v1', 'tags'] });
   }, [queryClient]);
 
   // Supabase Realtimeでデータ変更を購読
