@@ -106,7 +106,7 @@ depends_on: []
 | 02_design/technical_architecture.md | Vercel + Supabase Realtime 前提の技術アーキテクチャ、運用・同期方針 | 画面レイアウトやAPI I/Oの詳細 |
 | 02_design/tech_stack.md | フレームワーク/ライブラリの方針とバージョン | 仕様の本文やUI詳細 |
 | 02_design/detailed_design.md | 実装に必要な具体例（データ形式、サンプル、擬似コード、設定例） | 全体設計の説明や意思決定の背景 |
-| 04_impl/implementation_plan.md | 実装の進め方、マイルストーン、作業順序 | 仕様・設計の確定事項の上書き |
+| 04_impl/implementation_plan.md | 実装の進め方、マイルストーン、作業順序 | 仕様・設計の確定事項の上書き、**実装コード（TypeScript/TSX等）** |
 | 05_test/test_plan.md | テスト方針、範囲、観点、実行手順 | 仕様・設計の本文 |
 | 03_prompts/task_evaluation_prompt.md | プロンプト本文と入出力の期待値、前提となる仕様参照 | アプリ全体の要件や設計の再掲 |
 | 90_decisions/decision_log.md | 重要な決定の記録と理由の要約 | 未確定の議論メモや雑多なリンク集 |
@@ -115,6 +115,27 @@ depends_on: []
 - supabase/README.md: DB運用/マイグレーションの手順。
 - supabase/migrations/*.sql: DBスキーマ履歴。
 - supabase/config.toml: Supabase CLI 設定。
+
+## 実装計画の記述ルール
+
+`04_impl/` 配下の実装計画ファイルには以下のルールを適用する。
+
+### 書くべき内容
+- 実装の進め方、マイルストーン、作業順序
+- 作成/修正するファイルパスの一覧
+- API/関数のシグネチャ（引数・戻り値の型）
+- 変更点の概要説明
+- 完了条件・テスト項目
+
+### 書かないこと
+- **実装コード（TypeScript, TSX, JavaScript 等）は記載しない**
+  - コードが計画書と実際の実装で二重管理になり、乖離が発生しやすい
+  - 計画書は「何をするか」を示す場であり、「どう実装するか」の詳細コードは実装時に書く
+- 仕様・設計の確定事項の上書き
+
+### 例外
+- SQLマイグレーションは計画書に記載してもよい（DDL は設計の一部として扱うため）
+- AIプロンプトのテンプレートは `03_prompts/` に記載する
 
 ## 参照順（矛盾時）
 1. Spec（docs/01_spec/*）
