@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useMemoPageRealtime } from "@/lib/hooks/useRealtimeSync";
 import { useToast } from "@/components/ui/Toast";
 import { AIButton } from "@/components/ui/AIButton";
+import { useV1Memo, useV1ActiveTasks } from "@/lib/hooks/use-queries-v2";
 
 interface SortingCandidate {
   id: string;
@@ -21,8 +23,8 @@ interface Todo {
   due_date: string | null;
   next_step: string | null;
   created_at: string;
-  updated_at: string;
-  last_action_at: string;
+  updated_at?: string;
+  last_action_at?: string;
 }
 
 // 期限タイプを計算
@@ -76,17 +78,24 @@ function getDueBadgeLabel(dueType: string): string {
 
 export default function MemoPage() {
   const { showToast } = useToast();
+  const queryClient = useQueryClient();
+
+  // React Query hooks (with staleTime caching)
+  const { data: memoData, isLoading: isMemoLoading } = useV1Memo();
+  const { data: todosData, isLoading: isTodosLoading } = useV1ActiveTasks();
+
+  // Derived state from React Query
+  const todos = todosData?.tasks || [];
+  const isLoading = isMemoLoading || isTodosLoading;
+
   // Phase 2: サブタブ - 未整理 / やること
   const [subTab, setSubTab] = useState<"unsorted" | "todo">("unsorted");
   const [unsortedText, setUnsortedText] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
   const [isSorting, setIsSorting] = useState(false);
   const [sortDone, setSortDone] = useState(false);
   const [candidates, setCandidates] = useState<SortingCandidate[]>([]);
   const [showPreview, setShowPreview] = useState(false);
 
-  // やることリスト
-  const [todos, setTodos] = useState<Todo[]>([]);
   // Phase 3追加: 3つだけ更新ダイアログ
   const [showUpdateDailyFocusDialog, setShowUpdateDailyFocusDialog] = useState(false);
   const [isUpdatingDailyFocus, setIsUpdatingDailyFocus] = useState(false);
@@ -100,46 +109,32 @@ export default function MemoPage() {
   const [swipeStartX, setSwipeStartX] = useState<number | null>(null);
   const [todoSwipeX, setTodoSwipeX] = useState<number>(0);
 
-  // メモを取得
-  const fetchMemo = useCallback(async () => {
-    try {
-      const res = await fetch("/api/memo");
-      const data = await res.json();
-      setUnsortedText(data.unsorted || "");
-    } catch (error) {
-      console.error("Failed to fetch memo:", error);
-    }
-  }, []);
-
-  // やることを取得
-  const fetchTodos = useCallback(async () => {
-    try {
-      const res = await fetch("/api/tasks?status=active");
-      const data = await res.json();
-      setTodos(data.tasks || []);
-    } catch (error) {
-      console.error("Failed to fetch todos:", error);
-    }
-  }, []);
-
-  // 初期データ取得
+  // Sync memo data from query to local state for editing
   useEffect(() => {
-    const fetchData = async () => {
-      await Promise.all([fetchMemo(), fetchTodos()]);
-      setIsLoading(false);
-    };
-    fetchData();
-  }, [fetchMemo, fetchTodos]);
+    if (memoData?.unsorted !== undefined) {
+      setUnsortedText(memoData.unsorted);
+    }
+  }, [memoData?.unsorted]);
+
+  // Invalidate all v1 queries (used for refetch after mutations)
+  const fetchData = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: ['v1'] });
+  }, [queryClient]);
 
   // Supabase Realtimeでデータ変更を購読
-  useMemoPageRealtime(() => {
-    fetchMemo();
-    fetchTodos();
-  });
+  useMemoPageRealtime(fetchData);
 
-  // メモを保存（デバウンス）
+  // メモ保存（デバウンス）- 初回ロード時は保存しない
+  const [memoInitialized, setMemoInitialized] = useState(false);
   useEffect(() => {
-    if (isLoading) return;
+    if (memoData?.unsorted !== undefined && !memoInitialized) {
+      setMemoInitialized(true);
+    }
+  }, [memoData?.unsorted, memoInitialized]);
+
+  useEffect(() => {
+    // 初回ロード完了前、またはmemoDataがない場合は保存しない
+    if (!memoInitialized || isLoading) return;
 
     const timer = setTimeout(async () => {
       try {
@@ -154,7 +149,7 @@ export default function MemoPage() {
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [unsortedText, isLoading]);
+  }, [unsortedText, isLoading, memoInitialized]);
 
   // AI整理提案
   const handleSort = async () => {
@@ -205,7 +200,7 @@ export default function MemoPage() {
       if (result.action === "todo") {
         showToast(`やること「${candidate.title}」を追加しました`, "success");
         // やることリストを再取得
-        fetchTodos();
+        fetchData();
       } else if (result.action === "note") {
         showToast(`ノート「${candidate.title}」を追加しました`, "success");
       }
@@ -289,14 +284,7 @@ export default function MemoPage() {
             next_step: editingNextStep || null,
           }),
         });
-        // ローカルステートも更新
-        setTodos((prev) =>
-          prev.map((t) =>
-            t.id === selectedTodo.id
-              ? { ...t, title: editingTitle, due_date: editingDueDate || null, next_step: editingNextStep || null }
-              : t
-          )
-        );
+        // React Query will be invalidated on next fetchData call
       } catch (error) {
         console.error("Failed to update todo:", error);
       }
@@ -315,7 +303,7 @@ export default function MemoPage() {
       });
       showToast("完了しました", "success");
       handleCloseTodoDetail();
-      fetchTodos();
+      fetchData();
     } catch (error) {
       console.error("Failed to complete todo:", error);
       showToast("完了に失敗しました", "warning");
@@ -330,7 +318,7 @@ export default function MemoPage() {
       });
       showToast("削除しました", "success");
       handleCloseTodoDetail();
-      fetchTodos();
+      fetchData();
     } catch (error) {
       console.error("Failed to delete todo:", error);
       showToast("削除に失敗しました", "warning");

@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useKnowledgePageRealtime } from "@/lib/hooks/useRealtimeSync";
+import { useV1Knowledge, useV1Tags } from "@/lib/hooks/use-queries-v2";
 
 interface Tag {
   id: string;
@@ -11,7 +13,7 @@ interface Tag {
 interface KnowledgeItem {
   id: string;
   title: string;
-  url: string | null;
+  url?: string | null;
   stage: "trial" | "proved";
   tags: Tag[];
   created_at: string;
@@ -24,49 +26,32 @@ const stages = [
 ];
 
 export default function KnowledgePage() {
+  const queryClient = useQueryClient();
   const [stageFilter, setStageFilter] = useState("all");
-  const [items, setItems] = useState<KnowledgeItem[]>([]);
-  const [tags, setTags] = useState<Tag[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+
+  // React Query hooks (with staleTime caching)
+  const { data: knowledgeData, isLoading: isKnowledgeLoading } = useV1Knowledge(stageFilter);
+  const { data: tagsData, isLoading: isTagsLoading } = useV1Tags();
+
+  // Derived state from React Query
+  const items = (knowledgeData || []) as KnowledgeItem[];
+  const tags = tagsData || [];
+  const isLoading = isKnowledgeLoading || isTagsLoading;
+
   const [showNewForm, setShowNewForm] = useState(false);
   const [showTagManager, setShowTagManager] = useState(false);
-  const [editingItem, setEditingItem] = useState<KnowledgeItem | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newUrl, setNewUrl] = useState("");
   const [newTagName, setNewTagName] = useState("");
 
-  // ナレッジ一覧を取得
+  // Invalidate queries (used for refetch after mutations)
   const fetchItems = useCallback(async () => {
-    try {
-      const params = new URLSearchParams();
-      if (stageFilter !== "all") {
-        params.set("stage", stageFilter);
-      }
-      const res = await fetch(`/api/knowledge?${params}`);
-      const data = await res.json();
-      setItems(data);
-    } catch (error) {
-      console.error("Failed to fetch knowledge:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [stageFilter]);
+    await queryClient.invalidateQueries({ queryKey: ['v1', 'knowledge'] });
+  }, [queryClient]);
 
-  // タグ一覧を取得
   const fetchTags = useCallback(async () => {
-    try {
-      const res = await fetch("/api/tags");
-      const data = await res.json();
-      setTags(data);
-    } catch (error) {
-      console.error("Failed to fetch tags:", error);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchItems();
-    fetchTags();
-  }, [fetchItems, fetchTags]);
+    await queryClient.invalidateQueries({ queryKey: ['v1', 'tags'] });
+  }, [queryClient]);
 
   // Supabase Realtimeでデータ変更を購読
   useKnowledgePageRealtime(fetchItems);

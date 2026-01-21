@@ -105,34 +105,43 @@ export async function POST(request: NextRequest) {
         });
     }
 
-    // 選択された3つのタスクに対して次の一手を生成
-    const generatedNextSteps: { taskId: string; nextStep: string }[] = [];
-
-    for (const st of selectedTasks.slice(0, 3)) {
+    // 選択された3つのタスクに対して次の一手を並列生成
+    const top3Tasks = selectedTasks.slice(0, 3);
+    const generatePromises = top3Tasks.map(async (st) => {
       const todoId = st.task.id;
       const title = st.task.title;
 
-      // AIで新しい次の一手を生成
       try {
+        // AIで新しい次の一手を生成
         const nextStep = await generateNextStepWithAI(title, null);
-
-        // todosを更新
-        await supabase
-          .from('todos')
-          .update({
-            next_step: nextStep,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', todoId);
-
-        generatedNextSteps.push({
-          taskId: todoId,
-          nextStep: nextStep,
-        });
+        return { todoId, nextStep, success: true };
       } catch (error) {
         console.error(`Failed to generate next step for todo ${todoId}:`, error);
+        return { todoId, nextStep: null, success: false };
       }
-    }
+    });
+
+    const generationResults = await Promise.all(generatePromises);
+    const successfulResults = generationResults.filter((r) => r.success && r.nextStep);
+
+    // DB更新を並列実行（各タスクごとに異なる next_step を設定するため）
+    const updateTimestamp = new Date().toISOString();
+    const updatePromises = successfulResults.map((result) =>
+      supabase
+        .from('todos')
+        .update({
+          next_step: result.nextStep,
+          updated_at: updateTimestamp,
+        })
+        .eq('id', result.todoId)
+    );
+
+    await Promise.all(updatePromises);
+
+    const generatedNextSteps = successfulResults.map((r) => ({
+      taskId: r.todoId,
+      nextStep: r.nextStep!,
+    }));
 
     return NextResponse.json({
       message: '今やる3つを更新しました',

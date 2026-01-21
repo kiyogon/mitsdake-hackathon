@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 // import { useRouter } from "next/navigation"; // 将来の画面遷移用に残す
 import { Task, DailyFocus } from "@/types/database";
 // WaitingReleaseDialog は新コンセプトでは不要
@@ -8,6 +9,14 @@ import { FocusMode } from "@/components/focus/FocusMode";
 import { useMainPageRealtime, useMemoPageRealtime } from "@/lib/hooks/useRealtimeSync";
 import { useToast } from "@/components/ui/Toast";
 import { AIButton } from "@/components/ui/AIButton";
+import {
+  useV1DailyFocus,
+  useV1CalendarEvents,
+  useV1Memo,
+  useV1ActiveTasks,
+  useV1WaitingTasks,
+  v1QueryKeys,
+} from "@/lib/hooks/use-queries-v2";
 
 interface CalendarEvent {
   id: string;
@@ -146,23 +155,43 @@ function getDueTypeFromDate(dueDate: string | null): string {
 export default function MainPage() {
   // const router = useRouter(); // 将来の画面遷移用に残す
   const { showToast } = useToast();
-  const [dailyFocus, setDailyFocus] = useState<DailyFocus | null>(null);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
-  const [calendarSource, setCalendarSource] = useState<"google" | "mock">("mock");
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+
+  // React Query hooks (with staleTime caching)
+  const { data: dailyFocusData, isLoading: isFocusLoading } = useV1DailyFocus();
+  const { data: calendarData, isLoading: isCalendarLoading } = useV1CalendarEvents();
+  const { data: memoData, isLoading: isMemoLoading } = useV1Memo();
+  const { data: todosData, isLoading: isTodosLoading } = useV1ActiveTasks();
+  const { data: waitingData, isLoading: isWaitingLoading } = useV1WaitingTasks();
+
+  // Derived state from React Query
+  const dailyFocus = dailyFocusData?.daily_focus || null;
+  const tasks = (dailyFocusData?.tasks || []) as Task[];
+  const calendarEvents = calendarData?.events || [];
+  const calendarSource = calendarData?.source || "mock";
+  const [unsortedText, setUnsortedText] = useState("");
+  const todos = todosData?.tasks || [];
+  const waitingTasks = (waitingData?.tasks || []) as unknown as Task[];
+  const loading = isFocusLoading || isCalendarLoading || isMemoLoading || isTodosLoading || isWaitingLoading;
+
+  // Sync memo data from query to local state for editing
+  useEffect(() => {
+    if (memoData?.unsorted !== undefined) {
+      setUnsortedText(memoData.unsorted);
+    }
+  }, [memoData?.unsorted]);
+
   const [focusTask, setFocusTask] = useState<Task | null>(null);
   const [isFocusModeOpen, setIsFocusModeOpen] = useState(false);
 
   // Memo state (for PC integrated view) - Phase 2: 未整理 / やること
   const [memoTab, setMemoTab] = useState<"unsorted" | "todo">("unsorted");
-  const [unsortedText, setUnsortedText] = useState("");
-  const [todos, setTodos] = useState<Todo[]>([]);
-  const [waitingTasks, setWaitingTasks] = useState<Task[]>([]);
   const [isSorting, setIsSorting] = useState(false);
   const [sortDone, setSortDone] = useState(false);
   const [candidates, setCandidates] = useState<SortingCandidate[]>([]);
   const [showPreview, setShowPreview] = useState(false);
+  // 候補処理中のID（ローディング表示用）
+  const [processingCandidateId, setProcessingCandidateId] = useState<string | null>(null);
   // Phase 3追加: 3つだけ更新ダイアログ
   const [showUpdateDailyFocusDialog, setShowUpdateDailyFocusDialog] = useState(false);
   const [isUpdatingDailyFocus, setIsUpdatingDailyFocus] = useState(false);
@@ -179,64 +208,26 @@ export default function MainPage() {
   const [swipingTodoId, setSwipingTodoId] = useState<string | null>(null);
   const [todoSwipeX, setTodoSwipeX] = useState<number>(0);
 
+  // Invalidate all v1 queries (used for refetch after mutations)
   const fetchData = useCallback(async () => {
-    try {
-      setLoading(true);
-
-      // 今日の3つを取得
-      const focusRes = await fetch("/api/daily-focus");
-      if (focusRes.ok) {
-        const focusData = await focusRes.json();
-        setDailyFocus(focusData.daily_focus);
-        setTasks(focusData.tasks || []);
-      }
-
-      // カレンダーイベントを取得
-      const calendarRes = await fetch("/api/calendar/events");
-      if (calendarRes.ok) {
-        const calendarData = await calendarRes.json();
-        setCalendarEvents(calendarData.events || []);
-        setCalendarSource(calendarData.source || "mock");
-      }
-
-      // メモを取得 (PC統合ビュー用)
-      const memoRes = await fetch("/api/memo");
-      if (memoRes.ok) {
-        const memoData = await memoRes.json();
-        setUnsortedText(memoData.unsorted || "");
-      }
-
-      // やることを取得 (PC統合ビュー用)
-      const todosRes = await fetch("/api/tasks?status=active");
-      if (todosRes.ok) {
-        const todosData = await todosRes.json();
-        setTodos(todosData.tasks || []);
-      }
-
-      // 待ち中タスクを取得
-      const waitingRes = await fetch("/api/tasks?status=waiting");
-      if (waitingRes.ok) {
-        const waitingData = await waitingRes.json();
-        setWaitingTasks(waitingData.tasks || []);
-      }
-    } catch (err) {
-      console.error("データ取得エラー:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    await queryClient.invalidateQueries({ queryKey: ['v1'] });
+  }, [queryClient]);
 
   // Supabase Realtimeでデータ変更を購読
   useMainPageRealtime(fetchData);
   useMemoPageRealtime(fetchData);
 
-  // メモ保存（デバウンス）
+  // メモ保存（デバウンス）- 初回ロード時は保存しない
+  const [memoInitialized, setMemoInitialized] = useState(false);
   useEffect(() => {
-    if (loading) return;
+    if (memoData?.unsorted !== undefined && !memoInitialized) {
+      setMemoInitialized(true);
+    }
+  }, [memoData?.unsorted, memoInitialized]);
+
+  useEffect(() => {
+    // 初回ロード完了前、またはmemoDataがない場合は保存しない
+    if (!memoInitialized || loading) return;
 
     const timer = setTimeout(async () => {
       try {
@@ -251,7 +242,7 @@ export default function MainPage() {
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [unsortedText, loading]);
+  }, [unsortedText, loading, memoInitialized]);
 
   const handleFocusClick = (task: Task) => {
     setFocusTask(task);
@@ -382,6 +373,7 @@ export default function MainPage() {
 
   // 候補を適用
   const handleApplyCandidate = async (candidate: SortingCandidate, action: string) => {
+    setProcessingCandidateId(candidate.id);
     try {
       const res = await fetch("/api/internal/apply-candidate", {
         method: "POST",
@@ -411,6 +403,8 @@ export default function MainPage() {
     } catch (error) {
       console.error("Failed to apply candidate:", error);
       showToast("適用に失敗しました", "warning");
+    } finally {
+      setProcessingCandidateId(null);
     }
   };
 
@@ -574,8 +568,6 @@ export default function MainPage() {
         body: JSON.stringify({ status: "done", completed_at: new Date().toISOString() }),
       });
       showToast("完了しました", "success");
-      // リストから削除
-      setTodos((prev) => prev.filter((t) => t.id !== todoId));
       // データ再取得（3つだけも更新されるため）
       fetchData();
     } catch (error) {
@@ -593,8 +585,6 @@ export default function MainPage() {
         body: JSON.stringify({ status: "deleted" }),
       });
       showToast("削除しました", "success");
-      // リストから削除
-      setTodos((prev) => prev.filter((t) => t.id !== todoId));
       // データ再取得
       fetchData();
     } catch (error) {
@@ -740,13 +730,15 @@ export default function MainPage() {
                   <div className="flex gap-2">
                     <button
                       onClick={() => handleApplyCandidate(candidate, candidate.kind === "todo" ? "task" : "note")}
-                      className="text-xs px-2 py-1 bg-terracotta text-white rounded"
+                      disabled={processingCandidateId === candidate.id}
+                      className="text-xs px-2 py-1 bg-terracotta text-white rounded disabled:opacity-50"
                     >
-                      {candidate.kind === "todo" ? "タスクへ" : "ノートへ"}
+                      {processingCandidateId === candidate.id ? "処理中..." : (candidate.kind === "todo" ? "タスクへ" : "ノートへ")}
                     </button>
                     <button
                       onClick={() => handleSkipCandidate(candidate)}
-                      className="text-xs px-2 py-1 bg-gray-300 text-gray-700 rounded"
+                      disabled={processingCandidateId === candidate.id}
+                      className="text-xs px-2 py-1 bg-gray-300 text-gray-700 rounded disabled:opacity-50"
                     >
                       スキップ
                     </button>

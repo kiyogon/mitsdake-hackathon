@@ -2,6 +2,7 @@
  * Phase 12.5: React Query hooks for v2 APIs
  */
 
+import { useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Todo, TodoInsert, TodoUpdate, DailyFocusV2, Note, NoteInsert, NoteUpdate, RawMemo, Archive } from '@/types/database';
 
@@ -267,5 +268,210 @@ export function useArchives() {
       const result = await fetchApi<{ archives: Archive[] }>('/api/v2/archives');
       return result.archives;
     },
+  });
+}
+
+// ==================== V1 API Hooks (for main page) ====================
+// These hooks use v1 APIs with staleTime for caching
+
+export const v1QueryKeys = {
+  dailyFocus: ['v1', 'dailyFocus'] as const,
+  calendarEvents: ['v1', 'calendarEvents'] as const,
+  memo: ['v1', 'memo'] as const,
+  activeTasks: ['v1', 'tasks', 'active'] as const,
+  waitingTasks: ['v1', 'tasks', 'waiting'] as const,
+};
+
+// Default stale time: 30 seconds (cache is fresh for 30s)
+const DEFAULT_STALE_TIME = 30 * 1000;
+
+interface V1DailyFocusResponse {
+  daily_focus: {
+    id: string;
+    user_id: string;
+    date: string;
+    task_id_1: string | null;
+    task_id_2: string | null;
+    task_id_3: string | null;
+    todo_ids?: string[];
+    created_at: string;
+    updated_at: string;
+  } | null;
+  tasks: Array<{
+    id: string;
+    user_id: string;
+    title: string;
+    status: string;
+    next_step: string | null;
+    due_type: string;
+    due_at: string | null;
+    estimate_min: number | null;
+    created_at: string;
+    updated_at: string;
+    completed_at: string | null;
+    category: string;
+    completed_next_steps: string[] | null;
+    completion_criteria: string | null;
+    last_touched_at: string | null;
+    priority_score: number | null;
+  }>;
+}
+
+export function useV1DailyFocus() {
+  return useQuery({
+    queryKey: v1QueryKeys.dailyFocus,
+    queryFn: async (): Promise<V1DailyFocusResponse> => {
+      const res = await fetch('/api/daily-focus');
+      if (!res.ok) throw new Error('Failed to fetch daily focus');
+      return res.json();
+    },
+    staleTime: DEFAULT_STALE_TIME,
+  });
+}
+
+interface CalendarEvent {
+  id: string;
+  summary: string;
+  start: string;
+  end: string;
+  isAllDay: boolean;
+}
+
+interface V1CalendarResponse {
+  events: CalendarEvent[];
+  source: 'google' | 'mock';
+}
+
+export function useV1CalendarEvents() {
+  return useQuery({
+    queryKey: v1QueryKeys.calendarEvents,
+    queryFn: async (): Promise<V1CalendarResponse> => {
+      const res = await fetch('/api/calendar/events');
+      if (!res.ok) throw new Error('Failed to fetch calendar events');
+      return res.json();
+    },
+    staleTime: DEFAULT_STALE_TIME,
+  });
+}
+
+interface V1MemoResponse {
+  unsorted: string;
+}
+
+export function useV1Memo() {
+  return useQuery({
+    queryKey: v1QueryKeys.memo,
+    queryFn: async (): Promise<V1MemoResponse> => {
+      const res = await fetch('/api/memo');
+      if (!res.ok) throw new Error('Failed to fetch memo');
+      return res.json();
+    },
+    staleTime: DEFAULT_STALE_TIME,
+  });
+}
+
+interface V1TasksResponse {
+  tasks: Array<{
+    id: string;
+    title: string;
+    status: string;
+    due_date: string | null;
+    next_step: string | null;
+    created_at: string;
+    updated_at?: string;
+    last_action_at?: string;
+  }>;
+}
+
+export function useV1ActiveTasks() {
+  return useQuery({
+    queryKey: v1QueryKeys.activeTasks,
+    queryFn: async (): Promise<V1TasksResponse> => {
+      const res = await fetch('/api/tasks?status=active');
+      if (!res.ok) throw new Error('Failed to fetch active tasks');
+      return res.json();
+    },
+    staleTime: DEFAULT_STALE_TIME,
+  });
+}
+
+export function useV1WaitingTasks() {
+  return useQuery({
+    queryKey: v1QueryKeys.waitingTasks,
+    queryFn: async (): Promise<V1TasksResponse> => {
+      const res = await fetch('/api/tasks?status=waiting');
+      if (!res.ok) throw new Error('Failed to fetch waiting tasks');
+      return res.json();
+    },
+    staleTime: DEFAULT_STALE_TIME,
+  });
+}
+
+// Invalidate all v1 queries
+export function useInvalidateV1Queries() {
+  const queryClient = useQueryClient();
+  return useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['v1'] });
+  }, [queryClient]);
+}
+
+// All tasks (active, waiting, someday) for tasks page
+export function useV1AllTasks() {
+  return useQuery({
+    queryKey: ['v1', 'tasks', 'all'],
+    queryFn: async (): Promise<V1TasksResponse> => {
+      const res = await fetch('/api/tasks?status=active,waiting,someday');
+      if (!res.ok) throw new Error('Failed to fetch all tasks');
+      return res.json();
+    },
+    staleTime: DEFAULT_STALE_TIME,
+  });
+}
+
+// Knowledge items
+interface KnowledgeItem {
+  id: string;
+  user_id?: string;
+  title: string;
+  url?: string | null;
+  content?: string | null;
+  stage: 'trial' | 'proved';
+  pinned?: boolean;
+  tags: Array<{ id: string; name: string }>;
+  created_at: string;
+  updated_at?: string;
+}
+
+export function useV1Knowledge(stageFilter?: string) {
+  return useQuery({
+    queryKey: ['v1', 'knowledge', stageFilter || 'all'],
+    queryFn: async (): Promise<KnowledgeItem[]> => {
+      const params = new URLSearchParams();
+      if (stageFilter && stageFilter !== 'all') {
+        params.set('stage', stageFilter);
+      }
+      const res = await fetch(`/api/knowledge?${params}`);
+      if (!res.ok) throw new Error('Failed to fetch knowledge');
+      return res.json();
+    },
+    staleTime: DEFAULT_STALE_TIME,
+  });
+}
+
+// Tags
+interface Tag {
+  id: string;
+  name: string;
+}
+
+export function useV1Tags() {
+  return useQuery({
+    queryKey: ['v1', 'tags'],
+    queryFn: async (): Promise<Tag[]> => {
+      const res = await fetch('/api/tags');
+      if (!res.ok) throw new Error('Failed to fetch tags');
+      return res.json();
+    },
+    staleTime: DEFAULT_STALE_TIME,
   });
 }

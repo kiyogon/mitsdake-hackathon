@@ -101,28 +101,26 @@ export async function POST(request: NextRequest) {
           throw todoError;
         }
 
-        // AIで次の一手を生成
-        let generatedNextStep = null;
-        try {
-          const nextStep = await generateNextStepWithAI(newTodo.title, null);
+        // AIで次の一手を生成（非同期・バックグラウンド実行）
+        // レスポンス遅延を防ぐため、待機せずに実行
+        const todoId = newTodo.id;
+        const todoTitle = newTodo.title;
+        (async () => {
+          try {
+            const nextStep = await generateNextStepWithAI(todoTitle, null);
+            await supabase
+              .from('todos')
+              .update({
+                next_step: nextStep,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', todoId);
+          } catch (aiError) {
+            console.error('Failed to generate next step (background):', aiError);
+          }
+        })();
 
-          // todosを更新
-          await supabase
-            .from('todos')
-            .update({
-              next_step: nextStep,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', newTodo.id);
-
-          generatedNextStep = nextStep;
-          newTodo.next_step = nextStep;
-        } catch (aiError) {
-          console.error('Failed to generate next step:', aiError);
-          // エラーでも続行（次の一手なしでタスク作成済み）
-        }
-
-        result = { action: 'todo', todoId: newTodo.id, todo: newTodo, generatedNextStep };
+        result = { action: 'todo', todoId: newTodo.id, todo: newTodo, generatedNextStep: null };
       } else {
         // notesテーブルにノートを作成（内部user_idを使用）
         const { data: newNote, error: noteError } = await supabase
@@ -152,43 +150,47 @@ export async function POST(request: NextRequest) {
         .eq('id', candidateId);
     }
 
-    // 適用後、残りの pending 候補数をチェック（全体）
-    const { count: pendingTodoCount } = await supabase
-      .from('sorting_candidates_v2')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', internalUserId)
-      .eq('status', 'pending')
-      .eq('kind', 'todo');
-
-    const { count: pendingNoteCount } = await supabase
-      .from('sorting_candidates_v2')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', internalUserId)
-      .eq('status', 'pending')
-      .eq('kind', 'note');
-
-    // 現在のセッションのpending/applied候補数をチェック
-    let sessionPendingTodoCount = 0;
-    let appliedTodoCount = 0;
-    if (candidate.session_id) {
-      const { count: pendingCount } = await supabase
+    // 適用後、残りの pending 候補数をチェック（全体）- 並列実行
+    const countQueries = [
+      supabase
         .from('sorting_candidates_v2')
         .select('*', { count: 'exact', head: true })
         .eq('user_id', internalUserId)
         .eq('status', 'pending')
-        .eq('kind', 'todo')
-        .eq('session_id', candidate.session_id);
-      sessionPendingTodoCount = pendingCount || 0;
-
-      const { count: appliedCount } = await supabase
+        .eq('kind', 'todo'),
+      supabase
         .from('sorting_candidates_v2')
         .select('*', { count: 'exact', head: true })
         .eq('user_id', internalUserId)
-        .eq('status', 'applied')
-        .eq('kind', 'todo')
-        .eq('session_id', candidate.session_id);
-      appliedTodoCount = appliedCount || 0;
+        .eq('status', 'pending')
+        .eq('kind', 'note'),
+    ];
+
+    // セッションIDがある場合は追加クエリ
+    if (candidate.session_id) {
+      countQueries.push(
+        supabase
+          .from('sorting_candidates_v2')
+          .select('*', { count: 'exact', head: true })
+          .eq('user_id', internalUserId)
+          .eq('status', 'pending')
+          .eq('kind', 'todo')
+          .eq('session_id', candidate.session_id),
+        supabase
+          .from('sorting_candidates_v2')
+          .select('*', { count: 'exact', head: true })
+          .eq('user_id', internalUserId)
+          .eq('status', 'applied')
+          .eq('kind', 'todo')
+          .eq('session_id', candidate.session_id)
+      );
     }
+
+    const countResults = await Promise.all(countQueries);
+    const pendingTodoCount = countResults[0].count || 0;
+    const pendingNoteCount = countResults[1].count || 0;
+    const sessionPendingTodoCount = countResults[2]?.count || 0;
+    const appliedTodoCount = countResults[3]?.count || 0;
 
     // レスポンスにダイアログ表示フラグを追加
     // 現在のセッションのやること候補が全て処理され、1件以上適用された場合

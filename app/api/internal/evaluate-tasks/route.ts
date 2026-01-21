@@ -74,35 +74,35 @@ export async function POST(request: NextRequest) {
       throw parseError;
     }
 
-    // 評価結果をDBに保存
-    const updates = [];
-    for (const evaluation of evaluations.evaluations) {
-      // task_scoresテーブルに upsert
-      const { error: upsertError } = await supabase
-        .from('task_scores')
-        .upsert(
-          {
-            task_id: evaluation.task_id,
-            user_id: userId,
-            impact_score: evaluation.impact_score,
-            urgency_score: evaluation.urgency_score,
-            // priority_scoreは後でcalc-today-focusで計算
-            evaluated_at: new Date().toISOString(),
-          },
-          { onConflict: 'task_id' }
-        );
+    // 評価結果をDBに保存（バッチupsert）
+    const now = new Date().toISOString();
+    const upsertData = evaluations.evaluations.map((evaluation) => ({
+      task_id: evaluation.task_id,
+      user_id: userId,
+      impact_score: evaluation.impact_score,
+      urgency_score: evaluation.urgency_score,
+      // priority_scoreは後でcalc-today-focusで計算
+      evaluated_at: now,
+    }));
 
-      if (upsertError) {
-        console.error(`Failed to update score for task ${evaluation.task_id}:`, upsertError);
-      } else {
-        updates.push({
-          task_id: evaluation.task_id,
-          impact_score: evaluation.impact_score,
-          urgency_score: evaluation.urgency_score,
-          reason: evaluation.reason,
-        });
-      }
+    const { error: upsertError } = await supabase
+      .from('task_scores')
+      .upsert(upsertData, { onConflict: 'task_id' });
+
+    if (upsertError) {
+      console.error('Failed to batch upsert task scores:', upsertError);
+      return NextResponse.json(
+        { error: 'タスクスコアの保存に失敗しました' },
+        { status: 500 }
+      );
     }
+
+    const updates = evaluations.evaluations.map((evaluation) => ({
+      task_id: evaluation.task_id,
+      impact_score: evaluation.impact_score,
+      urgency_score: evaluation.urgency_score,
+      reason: evaluation.reason,
+    }));
 
     return NextResponse.json({
       message: `${updates.length}件のタスクを評価しました`,

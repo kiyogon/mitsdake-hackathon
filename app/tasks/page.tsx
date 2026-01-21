@@ -1,35 +1,30 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { TaskCard } from "@/components/task/TaskCard";
 import { Task } from "@/types/database";
 import { useTasksPageRealtime } from "@/lib/hooks/useRealtimeSync";
+import { useV1AllTasks } from "@/lib/hooks/use-queries-v2";
 
 const categories = ["すべて", "仕事", "プライベート", "その他"];
 
 export default function TasksPage() {
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+
+  // React Query hook (with staleTime caching)
+  const { data: tasksData, isLoading: loading, error: queryError } = useV1AllTasks();
+
+  // Derived state from React Query
+  const tasks = (tasksData?.tasks || []) as unknown as Task[];
+  const error = queryError ? (queryError instanceof Error ? queryError.message : "エラーが発生しました") : null;
+
   const [categoryFilter, setCategoryFilter] = useState("すべて");
 
+  // Invalidate queries (used for refetch after mutations)
   const fetchTasks = useCallback(async () => {
-    try {
-      setLoading(true);
-      const res = await fetch("/api/tasks?status=active,waiting,someday");
-      if (!res.ok) throw new Error("タスクの取得に失敗しました");
-      const data = await res.json();
-      setTasks(data.tasks || []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "エラーが発生しました");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchTasks();
-  }, [fetchTasks]);
+    await queryClient.invalidateQueries({ queryKey: ['v1'] });
+  }, [queryClient]);
 
   // Supabase Realtimeでデータ変更を購読
   useTasksPageRealtime(fetchTasks);
