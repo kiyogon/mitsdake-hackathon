@@ -24,6 +24,7 @@ import {
   useProjectTags,
   v1QueryKeys,
 } from "@/lib/hooks/use-queries-v2";
+import { computeDueType } from "@/lib/utils/due-date";
 
 interface CalendarEvent {
   id: string;
@@ -186,21 +187,6 @@ interface Todo {
   due_date: string | null;
   next_step: string | null;
   created_at: string;
-}
-
-// 期限タイプを計算
-function getDueTypeFromDate(dueDate: string | null): string {
-  if (!dueDate) return "someday";
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const due = new Date(dueDate);
-  due.setHours(0, 0, 0, 0);
-  const diffDays = Math.floor((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-  if (diffDays < 0) return "overdue";
-  if (diffDays === 0) return "today";
-  if (diffDays === 1) return "tomorrow";
-  if (diffDays <= 7) return "week";
-  return "someday";
 }
 
 export default function MainPage() {
@@ -863,7 +849,7 @@ export default function MainPage() {
                 </div>
               ) : (
                 todos.map((todo) => {
-                  const dueType = getDueTypeFromDate(todo.due_date);
+                  const dueType = computeDueType(todo.due_date);
                   // TodoをTask形式に変換してモーダルを開く
                   const handleTodoClick = () => {
                     const taskLike: Task = {

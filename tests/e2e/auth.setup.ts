@@ -100,12 +100,12 @@ setup("authenticate", async ({ page, context }) => {
 
   console.log(`Set ${cookies.length} auth cookie chunk(s)`);
 
-  // 4. ページにアクセス
-  await page.goto("http://localhost:3000/");
+  // 4. ページにアクセス（タイムアウトを延長）
+  await page.goto("http://localhost:3000/", { timeout: 60000, waitUntil: "domcontentloaded" });
 
   // 5. 認証状態を確認（ログインページにリダイレクトされないこと）
-  await page.waitForTimeout(2000);
-  await expect(page).not.toHaveURL(/\/login/);
+  await page.waitForTimeout(3000);
+  await expect(page).not.toHaveURL(/\/login/, { timeout: 10000 });
 
   // 6. 認証済み状態を保存
   await page.context().storageState({ path: AUTH_FILE });

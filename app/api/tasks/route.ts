@@ -1,44 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin, requireAuth } from "@/lib/supabase/server";
 import { generateNextStepWithAI } from "@/lib/ai/gemini-v2";
-
-// due_dateからdue_typeを計算
-function computeDueType(dueDate: string | null): string {
-  if (!dueDate) return "someday";
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const due = new Date(dueDate);
-  due.setHours(0, 0, 0, 0);
-
-  const diffDays = Math.floor((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-
-  if (diffDays < 0) return "overdue";
-  if (diffDays === 0) return "today";
-  if (diffDays === 1) return "tomorrow";
-  if (diffDays <= 7) return "week";
-  return "someday";
-}
-
-// due_typeからdue_dateを計算
-function computeDueDate(dueType: string): string | null {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  switch (dueType) {
-    case "today":
-      return today.toISOString().split("T")[0];
-    case "tomorrow":
-      today.setDate(today.getDate() + 1);
-      return today.toISOString().split("T")[0];
-    case "week":
-      today.setDate(today.getDate() + 7);
-      return today.toISOString().split("T")[0];
-    case "someday":
-    default:
-      return null;
-  }
-}
+import { computeDueType, computeDueDate } from "@/lib/utils/due-date";
 
 // todosからtasks形式に変換
 function convertTodoToTask(todo: Record<string, unknown>) {

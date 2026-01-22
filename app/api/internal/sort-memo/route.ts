@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 import { extractCandidateLines } from '@/lib/utils/memo';
+import { computeDueDate } from '@/lib/utils/due-date';
 import { randomUUID } from 'crypto';
 
 export interface SortingCandidate {
@@ -58,26 +59,6 @@ function detectDueType(text: string): 'today' | 'tomorrow' | 'week' | 'someday' 
   if (tomorrowPatterns.some((p) => p.test(text))) return 'tomorrow';
   if (weekPatterns.some((p) => p.test(text))) return 'week';
   return 'someday';
-}
-
-// due_typeからdue_dateを計算
-function computeDueDate(dueType: string): string | null {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  switch (dueType) {
-    case 'today':
-      return today.toISOString().split('T')[0];
-    case 'tomorrow':
-      today.setDate(today.getDate() + 1);
-      return today.toISOString().split('T')[0];
-    case 'week':
-      today.setDate(today.getDate() + 7);
-      return today.toISOString().split('T')[0];
-    case 'someday':
-    default:
-      return null;
-  }
 }
 
 // POST: メモを整理して候補を生成

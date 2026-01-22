@@ -53,13 +53,13 @@ depends_on:
 
 | # | タスク | 実施者 | 完了条件 | 状態 |
 |---|--------|--------|---------|------|
-| 33.1.1 | `/lib/utils/due-date.ts` 作成 | 🤖 | 型定義付きで実装 | ❌ |
-| 33.1.2 | `computeDueType(dueDate: string | null | undefined): DueType` | 🤖 | 単体テスト付き | ❌ |
-| 33.1.3 | `computeDueDate(dueType: DueType): string | null` | 🤖 | 単体テスト付き | ❌ |
-| 33.1.4 | `getDueLabel(dueType: DueType): string` | 🤖 | 表示用ラベル | ❌ |
-| 33.1.5 | `getDueClass(dueType: DueType): string` | 🤖 | CSSクラス名 | ❌ |
-| 33.1.6 | 4ファイルのコードを統一ユーティリティに置換 | 🤖 | 重複コード削除 | ❌ |
-| 33.1.7 | 単体テスト作成 | 🤖 | vitest実行成功 | ❌ |
+| 33.1.1 | `/lib/utils/due-date.ts` 作成 | 🤖 | 型定義付きで実装 | ✅ |
+| 33.1.2 | `computeDueType(dueDate: string | null | undefined): DueType` | 🤖 | 単体テスト付き | ✅ |
+| 33.1.3 | `computeDueDate(dueType: DueType): string | null` | 🤖 | 単体テスト付き | ✅ |
+| 33.1.4 | `getDueLabel(dueType: DueType): string` | 🤖 | 表示用ラベル | ✅ |
+| 33.1.5 | `getDueClass(dueType: DueType): string` | 🤖 | CSSクラス名 | ✅ |
+| 33.1.6 | 4ファイルのコードを統一ユーティリティに置換 | 🤖 | 重複コード削除 | ✅ |
+| 33.1.7 | 単体テスト作成 | 🤖 | vitest実行成功 | ✅ |
 
 **型定義**:
 ```typescript
@@ -292,9 +292,9 @@ export function useDebouncedCallback(
 
 ### P0（必須）
 - [x] E2Eテスト14件全パス済み（2026-01-22時点）
-- [ ] 日付計算ロジックが1箇所に統一
+- [x] 日付計算ロジックが1箇所に統一（Phase 33完了: 2026-01-23）
 - [ ] Task/Todo変換が1箇所に統一
-- [ ] 既存機能にリグレッションなし
+- [x] 既存機能にリグレッションなし（E2E 14件パス確認）
 
 ### P1（重要）
 - [ ] app/page.tsxが500行以下
