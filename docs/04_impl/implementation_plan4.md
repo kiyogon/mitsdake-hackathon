@@ -128,6 +128,17 @@ depends_on:
 | 22.3.3c | app/tasks/page.tsx - await 除去 | 🤖 | 即時UI更新 | ✅ |
 | 22.3.3d | app/knowledge/page.tsx - await 除去 | 🤖 | 即時UI更新 | ✅ |
 
+### 22.3.4 ノートページ React Query 移行
+
+| # | タスク | 実施者 | 完了条件 | 状態 |
+|---|--------|--------|---------|------|
+| 22.3.4a | lib/hooks/use-queries-v2.ts - useV1Notes hook追加 | 🤖 | hook作成 | ✅ |
+| 22.3.4b | app/notes/page.tsx - React Query使用に変更 | 🤖 | キャッシュ動作確認 | ✅ |
+
+**対象ファイル**:
+- `lib/hooks/use-queries-v2.ts`
+- `app/notes/page.tsx`
+
 ---
 
 ## Phase 23: 低優先度改善

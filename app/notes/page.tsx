@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/components/ui/Toast";
+import { useV1Notes } from "@/lib/hooks/use-queries-v2";
 
 interface Note {
   id: string;
@@ -46,34 +48,25 @@ function formatDate(dateStr: string): string {
 }
 
 export default function NotesPage() {
+  const queryClient = useQueryClient();
   const { showToast } = useToast();
-  const [notes, setNotes] = useState<Note[]>([]);
+
+  // React Query hook (with staleTime caching)
+  const { data: notesData, isLoading } = useV1Notes();
+
+  // Derived state from React Query
+  const notes = (notesData?.notes || []) as Note[];
+
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [editContent, setEditContent] = useState("");
   const [isCreating, setIsCreating] = useState(false);
-  // showPinnedOnlyを削除（ピンフィルタ機能は不要）
   const editorRef = useRef<HTMLTextAreaElement>(null);
 
-  // ノート一覧取得
-  const fetchNotes = useCallback(async () => {
-    try {
-      const res = await fetch("/api/notes");
-      const data = await res.json();
-      setNotes(data.notes || []);
-    } catch (error) {
-      console.error("Failed to fetch notes:", error);
-    }
-  }, []);
-
-  // 初期データ取得
-  useEffect(() => {
-    const fetchData = async () => {
-      await fetchNotes();
-      setIsLoading(false);
-    };
-    fetchData();
-  }, [fetchNotes]);
+  // Invalidate queries (used for refetch after mutations)
+  // await を除去してバックグラウンドで再フェッチ（UI即時更新）
+  const fetchNotes = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['v1', 'notes'] });
+  }, [queryClient]);
 
   // 選択中のノートが変更されたらエディタを更新
   useEffect(() => {
@@ -97,7 +90,8 @@ export default function NotesPage() {
       const data = await res.json();
 
       if (data.success && data.note) {
-        setNotes((prev) => [data.note, ...prev]);
+        // バックグラウンドで再フェッチ
+        fetchNotes();
         setSelectedNoteId(data.note.id);
         setEditContent("");
         showToast("新しいノートを作成しました", "success");
@@ -123,21 +117,15 @@ export default function NotesPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ content: editContent }),
         });
-        // ローカルステートも更新
-        setNotes((prev) =>
-          prev.map((n) =>
-            n.id === selectedNoteId
-              ? { ...n, content: editContent, updated_at: new Date().toISOString() }
-              : n
-          )
-        );
+        // バックグラウンドでキャッシュを更新
+        fetchNotes();
       } catch (error) {
         console.error("Failed to save note:", error);
       }
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [editContent, selectedNoteId, isLoading]);
+  }, [editContent, selectedNoteId, isLoading, fetchNotes]);
 
   // ピン留めトグル
   const handleTogglePin = async (noteId: string, currentPinned: boolean) => {
@@ -148,7 +136,8 @@ export default function NotesPage() {
         body: JSON.stringify({ pinned: !currentPinned }),
       });
       // 一覧を再取得（ソート順が変わる可能性があるため）
-      await fetchNotes();
+      // バックグラウンドで再フェッチ
+      fetchNotes();
       showToast(currentPinned ? "ピンを外しました" : "ピン留めしました", "success");
     } catch (error) {
       console.error("Failed to toggle pin:", error);
@@ -164,7 +153,8 @@ export default function NotesPage() {
       await fetch(`/api/notes/${noteId}`, {
         method: "DELETE",
       });
-      setNotes((prev) => prev.filter((n) => n.id !== noteId));
+      // バックグラウンドで再フェッチ
+      fetchNotes();
       if (selectedNoteId === noteId) {
         setSelectedNoteId(null);
         setEditContent("");

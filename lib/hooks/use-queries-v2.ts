@@ -475,3 +475,29 @@ export function useV1Tags() {
     staleTime: DEFAULT_STALE_TIME,
   });
 }
+
+// Notes (v1 API)
+interface V1Note {
+  id: string;
+  user_id: string;
+  content: string;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+interface V1NotesResponse {
+  notes: V1Note[];
+}
+
+export function useV1Notes() {
+  return useQuery({
+    queryKey: ['v1', 'notes'],
+    queryFn: async (): Promise<V1NotesResponse> => {
+      const res = await fetch('/api/notes');
+      if (!res.ok) throw new Error('Failed to fetch notes');
+      return res.json();
+    },
+    staleTime: DEFAULT_STALE_TIME,
+  });
+}
