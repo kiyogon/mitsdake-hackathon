@@ -147,7 +147,7 @@ depends_on:
 
 | # | タスク | 実施者 | 完了条件 | 状態 |
 |---|--------|--------|---------|------|
-| 23.1.1 | next.config.ts - compress, optimizePackageImports設定 | 🤖 | ビルド成功 | ❌ |
+| 23.1.1 | next.config.ts - compress, optimizePackageImports設定 | 🤖 | ビルド成功 | ✅ |
 
 **対象ファイル**:
 - `next.config.ts`
@@ -156,11 +156,14 @@ depends_on:
 
 | # | タスク | 実施者 | 完了条件 | 状態 |
 |---|--------|--------|---------|------|
-| 23.2.1 | api/daily-focus/route.ts - select('*')を必要フィールドのみに変更 | 🤖 | 動作確認 | ❌ |
-| 23.2.2 | その他APIルート - 同様に最適化 | 🤖 | 動作確認 | ❌ |
+| 23.2.1 | api/daily-focus/route.ts - select('*')を必要フィールドのみに変更 | 🤖 | 動作確認 | ✅ |
+| 23.2.2 | api/tasks/route.ts - 同様に最適化 | 🤖 | 動作確認 | ✅ |
+| 23.2.3 | api/tasks/[id]/route.ts - 同様に最適化 | 🤖 | 動作確認 | ✅ |
 
 **対象ファイル**:
 - `app/api/daily-focus/route.ts`
+- `app/api/tasks/route.ts`
+- `app/api/tasks/[id]/route.ts`
 
 ---
 
@@ -171,8 +174,8 @@ depends_on:
 | Phase 21 | 高優先度改善 | 60-70% | ✅ 完了 |
 | Phase 22.1 | React Query 移行 | 20-30% | ✅ 完了 |
 | Phase 22.3 | 追加パフォーマンス改善 | 50%+ | ✅ 完了 |
-| Phase 22.2 | Zustand状態管理 | 10% (UX) | ❌ 未着手 |
-| Phase 23 | 低優先度改善 | 5-10% | ❌ 未着手 |
+| Phase 22.2 | Zustand状態管理 | 10% (UX) | ⏸️ 保留（React Queryで十分） |
+| Phase 23 | 低優先度改善 | 5-10% | ✅ 完了 |
 
 ---
 
