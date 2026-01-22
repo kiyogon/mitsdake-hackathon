@@ -76,24 +76,44 @@ export async function cleanupTestData(userId: string) {
 
 /**
  * テストユーザーをusersテーブルに追加（外部キー制約対応）
+ * google_account_idも設定してAPIが認識できるようにする
  */
-export async function ensureTestUserInUsersTable(userId: string) {
-  // 既に存在するか確認
-  const { data: existing } = await supabaseAdmin
+export async function ensureTestUserInUsersTable(authUserId: string) {
+  // google_account_idで検索（APIはこの方法でユーザーを検索する）
+  const { data: existingByGoogle } = await supabaseAdmin
     .from("users")
     .select("id")
-    .eq("id", userId)
+    .eq("google_account_id", authUserId)
     .single();
 
-  if (existing) {
-    return existing;
+  if (existingByGoogle) {
+    return existingByGoogle;
+  }
+
+  // 既存のidで検索
+  const { data: existingById } = await supabaseAdmin
+    .from("users")
+    .select("id, google_account_id")
+    .eq("id", authUserId)
+    .single();
+
+  if (existingById) {
+    // google_account_idが未設定なら更新
+    if (!existingById.google_account_id) {
+      await supabaseAdmin
+        .from("users")
+        .update({ google_account_id: authUserId })
+        .eq("id", authUserId);
+    }
+    return existingById;
   }
 
   // 存在しない場合は追加
   const { data, error } = await supabaseAdmin
     .from("users")
     .insert({
-      id: userId,
+      id: authUserId,
+      google_account_id: authUserId,
       name: "Test User",
     })
     .select()
@@ -106,13 +126,33 @@ export async function ensureTestUserInUsersTable(userId: string) {
 }
 
 /**
- * テストユーザーIDを取得
+ * テストユーザーIDを取得（auth.users.id）
  */
 export async function getTestUserId(email: string): Promise<string> {
   const { data: users } = await supabaseAdmin.auth.admin.listUsers();
   const user = users?.users?.find((u) => u.email === email);
   if (!user) {
     throw new Error(`Test user not found: ${email}`);
+  }
+  return user.id;
+}
+
+/**
+ * テストユーザーのpublic.users.idを取得
+ * APIはgoogle_account_idでusersテーブルを検索し、そのidでデータを参照する
+ */
+export async function getTestUserDbId(email: string): Promise<string> {
+  const authUserId = await getTestUserId(email);
+
+  // google_account_idで検索
+  const { data: user, error } = await supabaseAdmin
+    .from("users")
+    .select("id")
+    .eq("google_account_id", authUserId)
+    .single();
+
+  if (error || !user) {
+    throw new Error(`User not found in users table for google_account_id: ${authUserId}`);
   }
   return user.id;
 }

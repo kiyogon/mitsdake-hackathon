@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { useToast } from "@/components/ui/Toast";
 import { AIButton } from "@/components/ui/AIButton";
+import { useProjectTags, useCreateProjectTag, useUpdateProjectTag, useDeleteProjectTag } from "@/lib/hooks/use-queries-v2";
 
 export default function SettingsPage() {
   const { user, isAuthenticated, loading: authLoading, login, logout } = useAuth();
@@ -16,6 +18,85 @@ export default function SettingsPage() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [isLoadingDemo, setIsLoadingDemo] = useState(false);
+
+  // 案件タグ管理
+  const { data: projectTags, isLoading: isLoadingTags } = useProjectTags();
+  const createProjectTag = useCreateProjectTag();
+  const updateProjectTag = useUpdateProjectTag();
+  const deleteProjectTag = useDeleteProjectTag();
+  const [isTagFormOpen, setIsTagFormOpen] = useState(false);
+  const [editingTagId, setEditingTagId] = useState<string | null>(null);
+  const [tagName, setTagName] = useState("");
+  const [tagColor, setTagColor] = useState("#3B82F6");
+
+  // 案件タグの追加/編集
+  const handleSaveTag = async () => {
+    if (!tagName.trim()) {
+      showToast("タグ名を入力してください", "warning");
+      return;
+    }
+
+    try {
+      if (editingTagId) {
+        await updateProjectTag.mutateAsync({
+          id: editingTagId,
+          data: { name: tagName.trim(), color: tagColor }
+        });
+        showToast("タグを更新しました", "success");
+      } else {
+        await createProjectTag.mutateAsync({
+          name: tagName.trim(),
+          color: tagColor
+        });
+        showToast("タグを追加しました", "success");
+      }
+      resetTagForm();
+    } catch (error) {
+      console.error("Failed to save tag:", error);
+      showToast("タグの保存に失敗しました", "warning");
+    }
+  };
+
+  // 案件タグの削除
+  const handleDeleteTag = async (tagId: string) => {
+    if (!confirm("このタグを削除しますか？関連するやるかもからもタグが外れます。")) return;
+
+    try {
+      await deleteProjectTag.mutateAsync(tagId);
+      showToast("タグを削除しました", "success");
+    } catch (error) {
+      console.error("Failed to delete tag:", error);
+      showToast("タグの削除に失敗しました", "warning");
+    }
+  };
+
+  // タグフォームリセット
+  const resetTagForm = () => {
+    setIsTagFormOpen(false);
+    setEditingTagId(null);
+    setTagName("");
+    setTagColor("#3B82F6");
+  };
+
+  // 編集モード開始
+  const startEditTag = (tag: { id: string; name: string; color: string }) => {
+    setEditingTagId(tag.id);
+    setTagName(tag.name);
+    setTagColor(tag.color);
+    setIsTagFormOpen(true);
+  };
+
+  // プリセットカラー
+  const presetColors = [
+    "#3B82F6", // Blue
+    "#10B981", // Green
+    "#F59E0B", // Amber
+    "#EF4444", // Red
+    "#8B5CF6", // Purple
+    "#EC4899", // Pink
+    "#6B7280", // Gray
+    "#c4785c", // Terracotta
+  ];
 
   const handleSummarize = async () => {
     if (!profileMemo.trim()) {
@@ -240,8 +321,104 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      {/* 案件タグ管理 */}
+      <div className="mt-6 pt-6 border-t border-divider">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-sm font-medium text-text-primary">案件タグ</h2>
+          <button
+            onClick={() => {
+              resetTagForm();
+              setIsTagFormOpen(true);
+            }}
+            className="text-xs px-3 py-1 bg-terracotta text-white rounded-lg"
+          >
+            + 追加
+          </button>
+        </div>
+
+        {/* タグフォーム */}
+        {isTagFormOpen && (
+          <div className="mb-4 p-4 bg-surface rounded-lg">
+            <div className="flex items-center gap-3 mb-3">
+              <input
+                type="text"
+                value={tagName}
+                onChange={(e) => setTagName(e.target.value)}
+                placeholder="タグ名 (例: A社)"
+                className="flex-1 px-3 py-2 border border-divider rounded-lg focus:border-terracotta focus:outline-none text-sm"
+              />
+              <div className="flex gap-1">
+                {presetColors.map((color) => (
+                  <button
+                    key={color}
+                    onClick={() => setTagColor(color)}
+                    className={`w-6 h-6 rounded-full ${tagColor === color ? "ring-2 ring-offset-2 ring-terracotta" : ""}`}
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={handleSaveTag}
+                disabled={createProjectTag.isPending || updateProjectTag.isPending}
+                className="text-xs px-4 py-2 bg-terracotta text-white rounded-lg disabled:opacity-50"
+              >
+                {editingTagId ? "更新" : "追加"}
+              </button>
+              <button
+                onClick={resetTagForm}
+                className="text-xs px-4 py-2 bg-gray-200 text-gray-700 rounded-lg"
+              >
+                キャンセル
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* タグ一覧 */}
+        {isLoadingTags ? (
+          <p className="text-sm text-text-secondary">読み込み中...</p>
+        ) : (projectTags || []).length === 0 ? (
+          <p className="text-sm text-text-secondary">案件タグがありません</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {(projectTags || []).map((tag) => (
+              <div
+                key={tag.id}
+                className="flex items-center gap-2 px-3 py-1 rounded-full cursor-pointer hover:opacity-80"
+                style={{ backgroundColor: `${tag.color}20`, color: tag.color }}
+                onClick={() => startEditTag(tag)}
+              >
+                <span className="text-sm font-medium">{tag.name}</span>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDeleteTag(tag.id);
+                  }}
+                  className="text-xs opacity-60 hover:opacity-100"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* リンク */}
+      <div className="mt-6 pt-6 border-t border-divider">
+        <Link
+          href="/archives"
+          className="flex items-center justify-between p-3 bg-surface rounded-lg hover:bg-gray-100 transition-colors"
+        >
+          <span className="text-sm text-text-primary">アーカイブを見る</span>
+          <span className="text-text-secondary">→</span>
+        </Link>
+      </div>
+
       {/* データ管理 */}
-      <div className="mt-auto pt-8 flex flex-col lg:flex-row gap-3">
+      <div className="mt-6 pt-6 border-t border-divider flex flex-col lg:flex-row gap-3">
         <button
           onClick={handleLoadDemo}
           disabled={isLoadingDemo || isResetting}

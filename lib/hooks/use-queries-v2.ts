@@ -4,7 +4,7 @@
 
 import { useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { Todo, TodoInsert, TodoUpdate, DailyFocusV2, Note, NoteInsert, NoteUpdate, RawMemo, Archive } from '@/types/database';
+import type { Todo, TodoInsert, TodoUpdate, DailyFocusV2, Note, NoteInsert, NoteUpdate, RawMemo, Archive, ProjectTag, ProjectTagInsert, ProjectTagUpdate, GoogleCalendar, GoogleCalendarInsert, GoogleCalendarUpdate } from '@/types/database';
 
 // ==================== API Response Types ====================
 
@@ -41,6 +41,8 @@ export const queryKeys = {
   note: (id: string) => ['notes', id] as const,
   memo: ['memo'] as const,
   archives: ['archives'] as const,
+  projectTags: ['projectTags'] as const,
+  googleCalendars: ['googleCalendars'] as const,
 };
 
 // ==================== Todos ====================
@@ -267,6 +269,113 @@ export function useArchives() {
     queryFn: async () => {
       const result = await fetchApi<{ archives: Archive[] }>('/api/v2/archives');
       return result.archives;
+    },
+  });
+}
+
+// ==================== Project Tags ====================
+
+export function useProjectTags() {
+  return useQuery({
+    queryKey: queryKeys.projectTags,
+    queryFn: async () => {
+      const result = await fetchApi<{ project_tags: ProjectTag[] }>('/api/v2/project-tags');
+      return result.project_tags;
+    },
+  });
+}
+
+export function useCreateProjectTag() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: Omit<ProjectTagInsert, 'user_id'>) =>
+      fetchApi<{ project_tag: ProjectTag }>('/api/v2/project-tags', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.projectTags });
+    },
+  });
+}
+
+export function useUpdateProjectTag() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: ProjectTagUpdate }) =>
+      fetchApi<{ project_tag: ProjectTag }>(`/api/v2/project-tags/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.projectTags });
+    },
+  });
+}
+
+export function useDeleteProjectTag() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      fetchApi<{ deleted: boolean }>(`/api/v2/project-tags/${id}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.projectTags });
+      queryClient.invalidateQueries({ queryKey: queryKeys.todos });
+    },
+  });
+}
+
+// ==================== Google Calendars ====================
+
+export function useGoogleCalendars() {
+  return useQuery({
+    queryKey: queryKeys.googleCalendars,
+    queryFn: async () => {
+      const result = await fetchApi<{ calendars: GoogleCalendar[] }>('/api/v2/google-calendars');
+      return result.calendars;
+    },
+  });
+}
+
+export function useCreateGoogleCalendar() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: GoogleCalendarInsert) =>
+      fetchApi<{ calendar: GoogleCalendar }>('/api/v2/google-calendars', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.googleCalendars });
+    },
+  });
+}
+
+export function useUpdateGoogleCalendar() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: GoogleCalendarUpdate }) =>
+      fetchApi<{ calendar: GoogleCalendar }>(`/api/v2/google-calendars/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.googleCalendars });
+    },
+  });
+}
+
+export function useDeleteGoogleCalendar() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      fetchApi<{ deleted: boolean }>(`/api/v2/google-calendars/${id}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.googleCalendars });
     },
   });
 }

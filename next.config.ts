@@ -12,6 +12,27 @@ const nextConfig: NextConfig = {
       'date-fns',
     ],
   },
+
+  // Phase 5: 旧URLからのリダイレクト
+  async redirects() {
+    return [
+      {
+        source: '/tasks',
+        destination: '/memo',
+        permanent: true,
+      },
+      {
+        source: '/tasks/:path*',
+        destination: '/memo',
+        permanent: true,
+      },
+      {
+        source: '/knowledge',
+        destination: '/memo',
+        permanent: true,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

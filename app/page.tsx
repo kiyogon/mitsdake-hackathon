@@ -1,9 +1,15 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 // import { useRouter } from "next/navigation"; // 将来の画面遷移用に残す
-import { Task, DailyFocus } from "@/types/database";
+import { Task as BaseTask, DailyFocus, ProjectTag } from "@/types/database";
+
+// Task型を拡張（Phase 5で追加されるフィールド対応）
+interface Task extends BaseTask {
+  project_tag_id?: string | null;
+  reason?: string | null;
+}
 // WaitingReleaseDialog は新コンセプトでは不要
 import { FocusMode } from "@/components/focus/FocusMode";
 import { useMainPageRealtime, useMemoPageRealtime } from "@/lib/hooks/useRealtimeSync";
@@ -15,6 +21,7 @@ import {
   useV1Memo,
   useV1ActiveTasks,
   useV1WaitingTasks,
+  useProjectTags,
   v1QueryKeys,
 } from "@/lib/hooks/use-queries-v2";
 
@@ -31,9 +38,10 @@ interface FocusCardProps {
   position: number;
   onFocusClick: (task: Task) => void;
   onCardClick: (task: Task) => void;
+  projectTag?: ProjectTag | null;
 }
 
-function FocusCard({ task, position: _position, onFocusClick, onCardClick }: FocusCardProps) {
+function FocusCard({ task, position: _position, onFocusClick, onCardClick, projectTag }: FocusCardProps) {
   if (!task) {
     return (
       <div className="card p-3 flex items-center justify-center h-20 border-2 border-dashed border-divider">
@@ -70,6 +78,32 @@ function FocusCard({ task, position: _position, onFocusClick, onCardClick }: Foc
     }
   };
 
+  // 根拠を生成（ルールベース）
+  const generateReason = (task: Task): string | null => {
+    // 既にreasonがあれば使用
+    if (task.reason) return task.reason;
+
+    // ルールベースで生成
+    if (task.due_type === "overdue") return "期限を過ぎています";
+    if (task.due_type === "today") return "今日が期限です";
+    if (task.due_type === "tomorrow") return "明日が期限です";
+
+    // 放置日数チェック
+    if (task.last_touched_at) {
+      const lastTouched = new Date(task.last_touched_at);
+      const now = new Date();
+      const daysSince = Math.floor((now.getTime() - lastTouched.getTime()) / (1000 * 60 * 60 * 24));
+      if (daysSince >= 14) return `${daysSince}日間触れていません`;
+    }
+
+    // 見積もり時間
+    if (task.estimate_min && task.estimate_min <= 15) return `${task.estimate_min}分で終わります`;
+
+    return null;
+  };
+
+  const reason = generateReason(task);
+
   // コンパクト版カード (PC/モバイル共通)
   return (
     <div
@@ -78,10 +112,20 @@ function FocusCard({ task, position: _position, onFocusClick, onCardClick }: Foc
     >
       <div className="flex justify-between items-start gap-2">
         <div className="flex-1 min-w-0">
-          {/* タスク名 */}
-          <p className="text-sm text-text-secondary mb-1 line-clamp-1">
-            {task.title}
-          </p>
+          {/* タグバッジ + タスク名 */}
+          <div className="flex items-center gap-2 mb-1">
+            {projectTag && (
+              <span
+                className="text-xs px-1.5 py-0.5 rounded flex-shrink-0"
+                style={{ backgroundColor: `${projectTag.color}20`, color: projectTag.color }}
+              >
+                {projectTag.name}
+              </span>
+            )}
+            <p className="text-sm text-text-secondary line-clamp-1 flex-1">
+              {task.title}
+            </p>
+          </div>
 
           {/* 次の一手 */}
           <p className="text-xs text-terracotta font-medium mb-0.5">
@@ -92,7 +136,7 @@ function FocusCard({ task, position: _position, onFocusClick, onCardClick }: Foc
           </p>
 
           {/* メタ情報 */}
-          <div className="flex gap-2 items-center text-xs">
+          <div className="flex gap-2 items-center text-xs flex-wrap">
             {task.estimate_min && (
               <span className="text-text-secondary">
                 {task.estimate_min}分
@@ -102,6 +146,13 @@ function FocusCard({ task, position: _position, onFocusClick, onCardClick }: Foc
               {getDueLabel(task.due_type)}
             </span>
           </div>
+
+          {/* 根拠 */}
+          {reason && (
+            <p className="text-xs text-dusty mt-1 line-clamp-1">
+              💡 {reason}
+            </p>
+          )}
         </div>
 
         {/* 集中するボタン */}
@@ -163,6 +214,7 @@ export default function MainPage() {
   const { data: memoData, isLoading: isMemoLoading } = useV1Memo();
   const { data: todosData, isLoading: isTodosLoading } = useV1ActiveTasks();
   const { data: waitingData, isLoading: isWaitingLoading } = useV1WaitingTasks();
+  const { data: projectTagsData, isLoading: isProjectTagsLoading } = useProjectTags();
 
   // Derived state from React Query
   const dailyFocus = dailyFocusData?.daily_focus || null;
@@ -172,7 +224,18 @@ export default function MainPage() {
   const [unsortedText, setUnsortedText] = useState("");
   const todos = todosData?.tasks || [];
   const waitingTasks = (waitingData?.tasks || []) as unknown as Task[];
-  const loading = isFocusLoading || isCalendarLoading || isMemoLoading || isTodosLoading || isWaitingLoading;
+  const projectTags = projectTagsData || [];
+  const loading = isFocusLoading || isCalendarLoading || isMemoLoading || isTodosLoading || isWaitingLoading || isProjectTagsLoading;
+
+  // 案件タグフィルタ状態（null = All）
+  const [selectedTagId, setSelectedTagId] = useState<string | null>(null);
+
+  // プロジェクトタグのマッピング（ID -> ProjectTag）
+  const projectTagMap = useMemo(() => {
+    const map = new Map<string, ProjectTag>();
+    projectTags.forEach((tag) => map.set(tag.id, tag));
+    return map;
+  }, [projectTags]);
 
   // Sync memo data from query to local state for editing
   useEffect(() => {
@@ -640,11 +703,29 @@ export default function MainPage() {
   };
 
   // 3つのスロットを作成（空の場合は null）
-  const focusSlots: (Task | null)[] = [
+  // タグでフィルタリング
+  const focusSlotsUnfiltered: (Task | null)[] = [
     tasks.find((t) => t.id === dailyFocus?.task_id_1) || null,
     tasks.find((t) => t.id === dailyFocus?.task_id_2) || null,
     tasks.find((t) => t.id === dailyFocus?.task_id_3) || null,
   ];
+
+  // 選択されたタグでフィルタリング
+  const focusSlots = useMemo(() => {
+    if (!selectedTagId) return focusSlotsUnfiltered;
+    return focusSlotsUnfiltered.map((task) => {
+      if (!task) return null;
+      // project_tag_idがタスクにあるかチェック
+      const taskTagId = task?.project_tag_id;
+      if (selectedTagId === 'untagged') {
+        return !taskTagId ? task : null;
+      }
+      return taskTagId === selectedTagId ? task : null;
+    });
+  }, [focusSlotsUnfiltered, selectedTagId]);
+
+  // 有効なスロット数をカウント（フィルタリング後）
+  const activeFocusCount = focusSlots.filter((t) => t !== null).length;
 
   // 現在時刻以降のスケジュールのみ表示（終日イベントは常に表示）
   const upcomingEvents = calendarEvents.filter((event) => {
@@ -887,18 +968,73 @@ export default function MainPage() {
             </AIButton>
           </div>
 
+          {/* 案件タグチップ */}
+          {projectTags.length > 0 && (
+            <div className="flex flex-wrap gap-2 mb-3">
+              <button
+                onClick={() => setSelectedTagId(null)}
+                className={`text-xs px-3 py-1 rounded-full transition-colors ${
+                  selectedTagId === null
+                    ? 'bg-terracotta text-white'
+                    : 'bg-gray-100 text-text-secondary hover:bg-gray-200'
+                }`}
+              >
+                All
+              </button>
+              {projectTags.map((tag) => (
+                <button
+                  key={tag.id}
+                  onClick={() => setSelectedTagId(tag.id)}
+                  className={`text-xs px-3 py-1 rounded-full transition-colors ${
+                    selectedTagId === tag.id
+                      ? 'text-white'
+                      : 'hover:opacity-80'
+                  }`}
+                  style={{
+                    backgroundColor: selectedTagId === tag.id ? tag.color : `${tag.color}20`,
+                    color: selectedTagId === tag.id ? 'white' : tag.color,
+                  }}
+                >
+                  {tag.name}
+                </button>
+              ))}
+              <button
+                onClick={() => setSelectedTagId('untagged')}
+                className={`text-xs px-3 py-1 rounded-full transition-colors ${
+                  selectedTagId === 'untagged'
+                    ? 'bg-gray-500 text-white'
+                    : 'bg-gray-100 text-text-secondary hover:bg-gray-200'
+                }`}
+              >
+                未分類
+              </button>
+            </div>
+          )}
+
           {/* 3枚カード (コンパクト版) */}
           <div className="space-y-2">
-            {focusSlots.map((task, index) => (
-              <FocusCard
-                key={index}
-                task={task}
-                position={index + 1}
-                onFocusClick={handleFocusClick}
-                onCardClick={handleOpenTaskDetail}
-              />
-            ))}
+            {focusSlots.map((task, index) => {
+              const taskTagId = task?.project_tag_id;
+              const projectTag = taskTagId ? projectTagMap.get(taskTagId) : null;
+              return (
+                <FocusCard
+                  key={index}
+                  task={task}
+                  position={index + 1}
+                  onFocusClick={handleFocusClick}
+                  onCardClick={handleOpenTaskDetail}
+                  projectTag={projectTag}
+                />
+              );
+            })}
           </div>
+
+          {/* フィルタリング時のヒント */}
+          {selectedTagId && activeFocusCount === 0 && (
+            <p className="text-sm text-text-secondary text-center py-4">
+              このタグのやることがありません
+            </p>
+          )}
         </div>
 
         {/* 待ち中 & スケジュール（2カラム） */}
@@ -913,19 +1049,37 @@ export default function MainPage() {
             </h3>
             {waitingTasks.length > 0 ? (
               <div className="space-y-2">
-                {waitingTasks.slice(0, 3).map((task) => (
-                  <div key={task.id} className="card py-2 px-3">
-                    <p className="text-sm text-text-primary line-clamp-2 mb-1">
-                      {task.title}
-                    </p>
-                    <button
-                      onClick={() => handleReleaseWaiting(task.id)}
-                      className="text-xs text-dusty hover:text-dusty/80"
-                    >
-                      解除
-                    </button>
-                  </div>
-                ))}
+                {waitingTasks.slice(0, 3).map((task) => {
+                  const taskTagId = task?.project_tag_id;
+                  const taskTag = taskTagId ? projectTagMap.get(taskTagId) : null;
+                  return (
+                    <div key={task.id} className="card py-2 px-3">
+                      {/* タグバッジ */}
+                      {taskTag && (
+                        <span
+                          className="text-xs px-1.5 py-0.5 rounded mb-1 inline-block"
+                          style={{ backgroundColor: `${taskTag.color}20`, color: taskTag.color }}
+                        >
+                          {taskTag.name}
+                        </span>
+                      )}
+                      <p className="text-sm text-text-primary line-clamp-2 mb-1">
+                        {task.title}
+                      </p>
+                      <button
+                        onClick={() => handleReleaseWaiting(task.id)}
+                        className="text-xs text-dusty hover:text-dusty/80"
+                      >
+                        Todayへ戻す
+                      </button>
+                    </div>
+                  );
+                })}
+                {waitingTasks.length > 3 && (
+                  <p className="text-xs text-text-secondary text-center">
+                    +{waitingTasks.length - 3}件
+                  </p>
+                )}
               </div>
             ) : (
               <div className="card py-3 px-3">
@@ -935,16 +1089,16 @@ export default function MainPage() {
           </div>
 
           {/* スケジュール */}
-          <div>
-            <h3 className="text-base font-medium text-text-primary mb-2">
-              スケジュール
-              {calendarSource === "google" && (
-                <span className="ml-2 text-terracotta">●</span>
-              )}
-            </h3>
-            {upcomingEvents.length > 0 ? (
+          {upcomingEvents.length > 0 && (
+            <div>
+              <h3 className="text-base font-medium text-text-primary mb-2">
+                スケジュール
+                {calendarSource === "google" && (
+                  <span className="ml-2 text-terracotta text-xs">●連携中</span>
+                )}
+              </h3>
               <div className="space-y-2">
-                {upcomingEvents.slice(0, 3).map((event) => (
+                {upcomingEvents.slice(0, 2).map((event) => (
                   <div key={event.id} className="card py-2 px-3">
                     <div className="text-xs text-text-secondary mb-1">
                       {event.isAllDay
@@ -960,13 +1114,14 @@ export default function MainPage() {
                     </p>
                   </div>
                 ))}
+                {upcomingEvents.length > 2 && (
+                  <p className="text-xs text-text-secondary text-center">
+                    +{upcomingEvents.length - 2}件
+                  </p>
+                )}
               </div>
-            ) : (
-              <div className="card py-3 px-3">
-                <p className="text-sm text-text-secondary">予定なし</p>
-              </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
 

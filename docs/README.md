@@ -106,7 +106,7 @@ depends_on: []
 | 02_design/technical_architecture.md | Vercel + Supabase Realtime 前提の技術アーキテクチャ、運用・同期方針 | 画面レイアウトやAPI I/Oの詳細 |
 | 02_design/tech_stack.md | フレームワーク/ライブラリの方針とバージョン | 仕様の本文やUI詳細 |
 | 02_design/detailed_design.md | 実装に必要な具体例（データ形式、サンプル、擬似コード、設定例） | 全体設計の説明や意思決定の背景 |
-| 04_impl/implementation_plan.md | 実装の進め方、マイルストーン、作業順序 | 仕様・設計の確定事項の上書き、**実装コード（TypeScript/TSX等）** |
+| 04_impl/implementation_plan.md | 実装の進め方、マイルストーン、作業順序 | 仕様・設計の確定事項の上書き、工数、**実装コード（TypeScript/TSX等）** |
 | 05_test/test_plan.md | テスト方針、範囲、観点、実行手順 | 仕様・設計の本文 |
 | 03_prompts/task_evaluation_prompt.md | プロンプト本文と入出力の期待値、前提となる仕様参照 | アプリ全体の要件や設計の再掲 |
 | 90_decisions/decision_log.md | 重要な決定の記録と理由の要約 | 未確定の議論メモや雑多なリンク集 |

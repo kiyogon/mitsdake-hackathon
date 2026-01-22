@@ -239,42 +239,104 @@ export async function POST(request: NextRequest) {
       await supabase.from('task_scores').insert(scores);
     }
 
-    // todosテーブルにデモデータを挿入（内部user_idを使用）
-    let todos: Array<{ id: string }> | null = null;
+    // 案件タグを挿入
+    let projectTags: Array<{ id: string; name: string }> | null = null;
     if (internalUserId) {
+      // 既存の案件タグを削除
+      await supabase.from('project_tags').delete().eq('user_id', internalUserId);
+
+      const { data: projectTagsData } = await supabase
+        .from('project_tags')
+        .insert([
+          { user_id: internalUserId, name: 'A社', color: '#3B82F6', sort_order: 1 },
+          { user_id: internalUserId, name: 'B社', color: '#10B981', sort_order: 2 },
+          { user_id: internalUserId, name: 'C社', color: '#F59E0B', sort_order: 3 },
+          { user_id: internalUserId, name: 'Private', color: '#8B5CF6', sort_order: 4 },
+        ])
+        .select();
+      projectTags = projectTagsData;
+    }
+
+    // todosテーブルにデモデータを挿入（内部user_idを使用、案件タグ付き）
+    let todos: Array<{ id: string }> | null = null;
+    if (internalUserId && projectTags) {
+      const aTag = projectTags.find(t => t.name === 'A社');
+      const bTag = projectTags.find(t => t.name === 'B社');
+      const cTag = projectTags.find(t => t.name === 'C社');
+      const privateTag = projectTags.find(t => t.name === 'Private');
+
       const { data: todosData } = await supabase
         .from('todos')
         .insert([
-          // === アクティブタスク（仕事） ===
+          // === A社の案件 ===
           {
             user_id: internalUserId,
-            title: 'ECサイトの商品一覧ページのパフォーマンス改善',
+            title: '1週間後の勉強会の企画をする',
+            status: 'active',
+            due_date: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+            next_step: '過去の勉強会資料を開く',
+            project_tag_id: aTag?.id,
+            reason: '来週の勉強会に間に合わせる必要があります',
+          },
+          {
+            user_id: internalUserId,
+            title: 'API設計レビューを依頼する',
             status: 'active',
             due_date: today,
+            next_step: 'Slackでチームに連絡を入れる',
+            project_tag_id: aTag?.id,
+            reason: '今日が期限です',
           },
+          // === B社の案件 ===
           {
             user_id: internalUserId,
-            title: '新機能のAPI設計書をNotionにまとめる',
-            status: 'active',
-            due_date: new Date(Date.now() + 86400000).toISOString().split('T')[0],
-          },
-          {
-            user_id: internalUserId,
-            title: '新人エンジニアのコードレビュー（PR #234）',
-            status: 'active',
-            due_date: today,
-          },
-          {
-            user_id: internalUserId,
-            title: '金曜日のスプリントレビューのデモ準備',
+            title: '引っ越しにかかる費用を表にまとめる',
             status: 'active',
             due_date: new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0],
+            next_step: 'スプレッドシートを新規作成する',
+            project_tag_id: bTag?.id,
+          },
+          {
+            user_id: internalUserId,
+            title: 'クライアントへ進捗報告メールを送る',
+            status: 'waiting',
+            due_date: new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0],
+            next_step: 'Gmailを開いて下書きを作成する',
+            project_tag_id: bTag?.id,
+          },
+          // === C社の案件 ===
+          {
+            user_id: internalUserId,
+            title: '金融庁向けドキュメントのシステム方針を書く',
+            status: 'active',
+            due_date: new Date(Date.now() + 5 * 86400000).toISOString().split('T')[0],
+            next_step: '要件一覧を読み直す',
+            project_tag_id: cTag?.id,
+          },
+          // === Privateの案件 ===
+          {
+            user_id: internalUserId,
+            title: '豚の角煮の作り方を調べる',
+            status: 'active',
+            due_date: new Date(Date.now() + 86400000).toISOString().split('T')[0],
+            next_step: 'レシピサイトで材料を確認する',
+            project_tag_id: privateTag?.id,
+            reason: '明日の夕飯に作りたい',
           },
           {
             user_id: internalUserId,
             title: '来週の歯医者予約を取る',
             status: 'active',
             due_date: new Date(Date.now() + 86400000).toISOString().split('T')[0],
+            next_step: '電話帳から歯医者の番号を探す',
+            project_tag_id: privateTag?.id,
+          },
+          {
+            user_id: internalUserId,
+            title: '確定申告用の医療費レシートを整理',
+            status: 'active',
+            due_date: new Date(Date.now() + 10 * 86400000).toISOString().split('T')[0],
+            project_tag_id: privateTag?.id,
           },
         ])
         .select();

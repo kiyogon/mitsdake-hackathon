@@ -376,6 +376,8 @@ export type Database = {
           created_at: string
           updated_at: string
           last_action_at: string
+          project_tag_id: string | null
+          reason: string | null
         }
         Insert: {
           id?: string
@@ -388,6 +390,8 @@ export type Database = {
           created_at?: string
           updated_at?: string
           last_action_at?: string
+          project_tag_id?: string | null
+          reason?: string | null
         }
         Update: {
           id?: string
@@ -400,6 +404,8 @@ export type Database = {
           created_at?: string
           updated_at?: string
           last_action_at?: string
+          project_tag_id?: string | null
+          reason?: string | null
         }
         Relationships: []
       }
@@ -442,6 +448,7 @@ export type Database = {
           status: string
           created_at: string
           applied_at: string | null
+          project_tag_id: string | null
         }
         Insert: {
           id?: string
@@ -454,6 +461,7 @@ export type Database = {
           status?: string
           created_at?: string
           applied_at?: string | null
+          project_tag_id?: string | null
         }
         Update: {
           id?: string
@@ -466,6 +474,7 @@ export type Database = {
           status?: string
           created_at?: string
           applied_at?: string | null
+          project_tag_id?: string | null
         }
         Relationships: []
       }
@@ -525,6 +534,12 @@ export type Database = {
           title: string
           status: string
           archived_at: string
+          archive_reason: string | null
+          previous_status: string | null
+          project_tag_id: string | null
+          next_step: string | null
+          due_date: string | null
+          estimate_min: number | null
         }
         Insert: {
           id?: string
@@ -533,6 +548,12 @@ export type Database = {
           title: string
           status?: string
           archived_at?: string
+          archive_reason?: string | null
+          previous_status?: string | null
+          project_tag_id?: string | null
+          next_step?: string | null
+          due_date?: string | null
+          estimate_min?: number | null
         }
         Update: {
           id?: string
@@ -541,6 +562,69 @@ export type Database = {
           title?: string
           status?: string
           archived_at?: string
+          archive_reason?: string | null
+          previous_status?: string | null
+          project_tag_id?: string | null
+          next_step?: string | null
+          due_date?: string | null
+          estimate_min?: number | null
+        }
+        Relationships: []
+      }
+      project_tags: {
+        Row: {
+          id: string
+          user_id: string
+          name: string
+          color: string
+          sort_order: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          name: string
+          color?: string
+          sort_order?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          name?: string
+          color?: string
+          sort_order?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
+      google_calendars: {
+        Row: {
+          id: string
+          user_id: string
+          calendar_id: string
+          name: string
+          color: string
+          enabled: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          calendar_id: string
+          name: string
+          color?: string
+          enabled?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          calendar_id?: string
+          name?: string
+          color?: string
+          enabled?: boolean
+          created_at?: string
         }
         Relationships: []
       }
@@ -589,7 +673,7 @@ export interface CompletedNextStep {
 // Phase 2: New Types (todos, notes, archives)
 // ============================================
 
-// Todo (新コンセプト: やること)
+// Todo (新コンセプト: やるかも)
 export interface Todo {
   id: string
   user_id: string
@@ -604,6 +688,9 @@ export interface Todo {
   last_action_at: string
   completed_at: string | null
   deleted_at: string | null
+  // Phase 5追加
+  project_tag_id: string | null
+  reason: string | null // 根拠1行
 }
 
 export interface TodoInsert {
@@ -676,6 +763,13 @@ export interface Archive {
   title: string
   status: 'completed' | 'deleted' | 'auto_archived'
   archived_at: string
+  // Phase 5追加
+  archive_reason: 'completed' | 'forgotten' | null
+  previous_status: 'active' | 'waiting' | 'someday' | null
+  project_tag_id: string | null
+  next_step: string | null
+  due_date: string | null
+  estimate_min: number | null
 }
 
 // SortingCandidateV2 (新コンセプト: 整理候補)
@@ -690,6 +784,8 @@ export interface SortingCandidateV2 {
   status: 'pending' | 'applied' | 'skipped' // Phase 3変更: discarded/restored → skipped
   created_at: string
   applied_at: string | null
+  // Phase 5追加
+  project_tag_id: string | null // AI提案タグ
 }
 
 // ApplyCandidateResponse (Phase 3追加)
@@ -709,3 +805,57 @@ export interface ApplyCandidateResponse {
 
 // UserProfile
 export type UserProfile = Tables<"user_profiles">
+
+// ============================================
+// Phase 5: New Types (project_tags, google_calendars)
+// ============================================
+
+// ProjectTag (案件タグ)
+export interface ProjectTag {
+  id: string
+  user_id: string
+  name: string
+  color: string
+  sort_order: number
+  created_at: string
+}
+
+export interface ProjectTagInsert {
+  id?: string
+  user_id: string
+  name: string
+  color?: string
+  sort_order?: number
+}
+
+export interface ProjectTagUpdate {
+  name?: string
+  color?: string
+  sort_order?: number
+}
+
+// GoogleCalendar (複数Googleカレンダー)
+export interface GoogleCalendar {
+  id: string
+  user_id: string
+  calendar_id: string
+  name: string
+  color: string
+  enabled: boolean
+  created_at: string
+}
+
+export interface GoogleCalendarInsert {
+  id?: string
+  user_id: string
+  calendar_id: string
+  name: string
+  color?: string
+  enabled?: boolean
+}
+
+export interface GoogleCalendarUpdate {
+  name?: string
+  color?: string
+  enabled?: boolean
+}

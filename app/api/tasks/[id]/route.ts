@@ -118,14 +118,19 @@ export async function PUT(request: NextRequest, context: RouteParams) {
 
     if (body.title !== undefined) updateData.title = body.title.trim();
     if (body.status !== undefined) {
-      const validStatuses = ["active", "waiting", "someday", "done"];
-      if (!validStatuses.includes(body.status)) {
+      // フロントエンドは "done" を送信するが、DBは "completed" を使用
+      let status = body.status;
+      if (status === "done") {
+        status = "completed";
+      }
+      const validStatuses = ["active", "waiting", "completed", "deleted"];
+      if (!validStatuses.includes(status)) {
         return NextResponse.json(
           { error: "無効なステータスです" },
           { status: 400 }
         );
       }
-      updateData.status = body.status;
+      updateData.status = status;
     }
 
     // due_typeが指定されたらdue_dateに変換
