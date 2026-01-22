@@ -116,8 +116,9 @@ export default function NotesPage() {
   };
 
   // ノート保存（デバウンス）
+  // 編集中フラグがtrueのときだけ保存する（ノート選択時の誤保存を防ぐ）
   useEffect(() => {
-    if (!selectedNoteId || isLoading) return;
+    if (!selectedNoteId || isLoading || !isEditingRef.current) return;
 
     const timer = setTimeout(async () => {
       try {
