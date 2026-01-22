@@ -61,6 +61,9 @@ export default function NotesPage() {
   const [editContent, setEditContent] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  // 編集中かどうかを追跡（キャッシュ更新による上書きを防ぐ）
+  const isEditingRef = useRef(false);
+  const prevSelectedNoteIdRef = useRef<string | null>(null);
 
   // Invalidate queries (used for refetch after mutations)
   // await を除去してバックグラウンドで再フェッチ（UI即時更新）
@@ -68,11 +71,17 @@ export default function NotesPage() {
     queryClient.invalidateQueries({ queryKey: ['v1', 'notes'] });
   }, [queryClient]);
 
-  // 選択中のノートが変更されたらエディタを更新
+  // 選択中のノートが変更されたときだけエディタを更新
+  // （notes配列の更新では上書きしない）
   useEffect(() => {
-    const selectedNote = notes.find((n) => n.id === selectedNoteId);
-    if (selectedNote) {
-      setEditContent(selectedNote.content);
+    // 選択ノートが変わったときだけ内容を更新
+    if (selectedNoteId !== prevSelectedNoteIdRef.current) {
+      const selectedNote = notes.find((n) => n.id === selectedNoteId);
+      if (selectedNote) {
+        setEditContent(selectedNote.content);
+        isEditingRef.current = false;
+      }
+      prevSelectedNoteIdRef.current = selectedNoteId;
     }
   }, [selectedNoteId, notes]);
 
@@ -282,7 +291,10 @@ export default function NotesPage() {
               <textarea
                 ref={editorRef}
                 value={editContent}
-                onChange={(e) => setEditContent(e.target.value)}
+                onChange={(e) => {
+                  isEditingRef.current = true;
+                  setEditContent(e.target.value);
+                }}
                 placeholder="ノートを入力..."
                 className="w-full h-full resize-none text-base focus:outline-none"
                 style={{
