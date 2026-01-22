@@ -61,9 +61,8 @@ export default function NotesPage() {
   const [editContent, setEditContent] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const editorRef = useRef<HTMLTextAreaElement>(null);
-  // 編集中かどうかを追跡（キャッシュ更新による上書きを防ぐ）
+  // 編集中かどうかを追跡（デバウンス保存の制御用）
   const isEditingRef = useRef(false);
-  const prevSelectedNoteIdRef = useRef<string | null>(null);
 
   // Invalidate queries (used for refetch after mutations)
   // await を除去してバックグラウンドで再フェッチ（UI即時更新）
@@ -71,19 +70,15 @@ export default function NotesPage() {
     queryClient.invalidateQueries({ queryKey: ['v1', 'notes'] });
   }, [queryClient]);
 
-  // 選択中のノートが変更されたときだけエディタを更新
-  // （notes配列の更新では上書きしない）
-  useEffect(() => {
-    // 選択ノートが変わったときだけ内容を更新
-    if (selectedNoteId !== prevSelectedNoteIdRef.current) {
-      const selectedNote = notes.find((n) => n.id === selectedNoteId);
-      if (selectedNote) {
-        setEditContent(selectedNote.content);
-        isEditingRef.current = false;
-      }
-      prevSelectedNoteIdRef.current = selectedNoteId;
+  // ノート選択ハンドラー（useEffectでのstate同期を廃止し、イベントハンドラーで直接処理）
+  const handleSelectNote = useCallback((noteId: string) => {
+    const note = notes.find((n) => n.id === noteId);
+    if (note) {
+      setSelectedNoteId(noteId);
+      setEditContent(note.content);
+      isEditingRef.current = false;
     }
-  }, [selectedNoteId, notes]);
+  }, [notes]);
 
   // 新規ノート作成
   const handleCreateNote = async () => {
@@ -248,7 +243,7 @@ export default function NotesPage() {
             filteredNotes.map((note) => (
               <div
                 key={note.id}
-                onClick={() => setSelectedNoteId(note.id)}
+                onClick={() => handleSelectNote(note.id)}
                 className={`p-3 border-b border-divider cursor-pointer transition-colors group ${
                   selectedNoteId === note.id
                     ? "bg-terracotta/10"
