@@ -91,7 +91,7 @@ export async function GET(request: NextRequest) {
 
     let query = supabaseAdmin
       .from("todos")
-      .select("*")
+      .select("id, user_id, title, status, next_step, due_date, elapsed_seconds, created_at, updated_at, last_action_at")
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
 

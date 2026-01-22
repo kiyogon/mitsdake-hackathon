@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
     // DailyFocus を取得 (daily_focus_v2テーブル)
     const { data: dailyFocus, error: focusError } = await supabaseAdmin
       .from("daily_focus_v2")
-      .select("*")
+      .select("id, user_id, date, todo_ids, created_at, updated_at")
       .eq("user_id", userId)
       .eq("date", date)
       .single();
@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
     if (todoIds.length > 0) {
       const { data: todosData, error: todosError } = await supabaseAdmin
         .from("todos")
-        .select("*")
+        .select("id, user_id, title, status, next_step, due_date, elapsed_seconds, created_at, updated_at, last_action_at")
         .in("id", todoIds);
 
       if (todosError) {
@@ -237,7 +237,7 @@ export async function PATCH(request: NextRequest) {
     // 既存レコードの取得
     const { data: existing, error: fetchError } = await supabaseAdmin
       .from("daily_focus_v2")
-      .select("*")
+      .select("id, todo_ids")
       .eq("user_id", userId)
       .eq("date", date)
       .single();

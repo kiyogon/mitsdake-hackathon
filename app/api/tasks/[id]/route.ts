@@ -69,7 +69,7 @@ export async function GET(request: NextRequest, context: RouteParams) {
 
     const { data, error } = await supabaseAdmin
       .from("todos")
-      .select("*")
+      .select("id, user_id, title, status, next_step, due_date, elapsed_seconds, created_at, updated_at, last_action_at")
       .eq("id", id)
       .eq("user_id", userId)
       .single();
