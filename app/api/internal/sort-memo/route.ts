@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
+import { supabaseAdmin, requireAuth, getOrCreateUserId } from '@/lib/supabase/server';
 import { extractCandidateLines } from '@/lib/utils/memo';
 import { computeDueDate } from '@/lib/utils/due-date';
 import { randomUUID } from 'crypto';
@@ -65,7 +65,7 @@ function detectDueType(text: string): 'today' | 'tomorrow' | 'week' | 'someday' 
 export async function POST(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const userId = auth.userId;
+  const authUserId = auth.userId;
 
   try {
     const supabase = supabaseAdmin;
@@ -80,8 +80,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // auth.users.id と users.id は同じ
-    const internalUserId = userId;
+    // users テーブルの内部IDを取得
+    const userResult = await getOrCreateUserId(authUserId);
+    if (userResult.error) return userResult.error;
+    const internalUserId = userResult.userId;
 
     // 候補行を抽出
     const lines = extractCandidateLines(unsortedText);
@@ -139,13 +141,15 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const userId = auth.userId;
+  const authUserId = auth.userId;
 
   try {
     const supabase = supabaseAdmin;
 
-    // auth.users.id と users.id は同じ
-    const internalUserId = userId;
+    // users テーブルの内部IDを取得
+    const userResult = await getOrCreateUserId(authUserId);
+    if (userResult.error) return userResult.error;
+    const internalUserId = userResult.userId;
 
     const { data, error } = await supabase
       .from('sorting_candidates_v2')

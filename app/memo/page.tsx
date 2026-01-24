@@ -3,10 +3,12 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemoPageRealtime } from "@/lib/hooks/useRealtimeSync";
+import { useAuth } from "@/lib/hooks/useAuth";
 import { useToast } from "@/components/ui/Toast";
 import { AIButton } from "@/components/ui/AIButton";
 import { useV1Memo, useV1Notes, useTodos, useDailyFocus, useProjectTags } from "@/lib/hooks/use-queries-v2";
 import { SortingSwipeCard, type SwipeSortingCandidate } from "@/components/sort/SortingSwipeCard";
+import { AUTO_RESET_DELAY_MS } from "@/lib/constants/timing";
 
 // 固定ノートの種類
 type FixedNoteType = "raw_memo" | "yarukamo" | "focus";
@@ -75,6 +77,7 @@ function formatDate(dateStr: string): string {
 export default function MemoPage() {
   const { showToast } = useToast();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
 
   // React Query hooks
   const { data: memoData, isLoading: isMemoLoading } = useV1Memo();
@@ -117,8 +120,23 @@ export default function MemoPage() {
   // 集中中のやるかも
   const focusingTodo = dailyFocusData?.todos?.find((t: Todo) => t.status === "active") || null;
 
-  // Sync memo data
+  // Sync memo data - localStorage優先で即座に画面間同期
   useEffect(() => {
+    // localStorageから最新値を取得（画面間同期用）
+    const cached = localStorage.getItem('mitsudake_memo_cache');
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached);
+        // 5分以内のキャッシュを優先
+        if (parsed.timestamp && Date.now() - parsed.timestamp < 5 * 60 * 1000) {
+          setUnsortedText(parsed.unsorted ?? '');
+          return;
+        }
+      } catch {
+        // parse error, fall through to memoData
+      }
+    }
+    // キャッシュがなければReact Queryデータを使用
     if (memoData?.unsorted !== undefined) {
       setUnsortedText(memoData.unsorted);
     }
@@ -137,8 +155,8 @@ export default function MemoPage() {
     queryClient.invalidateQueries({ queryKey: ['dailyFocus'] });
   }, [queryClient]);
 
-  // Realtime sync
-  useMemoPageRealtime(fetchData);
+  // Realtime sync（user_idでフィルタ）
+  useMemoPageRealtime(fetchData, user?.id);
 
   // メモ保存（デバウンス）
   useEffect(() => {
@@ -158,6 +176,21 @@ export default function MemoPage() {
 
     return () => clearTimeout(timer);
   }, [unsortedText, isLoading, memoInitialized]);
+
+  // メモ変更時に即座にlocalStorage + React Queryキャッシュを更新（画面間同期用）
+  useEffect(() => {
+    if (!memoInitialized) return;
+    // localStorageに即座保存（画面間同期用）
+    localStorage.setItem('mitsudake_memo_cache', JSON.stringify({
+      unsorted: unsortedText,
+      timestamp: Date.now(),
+    }));
+    // React Queryキャッシュも更新
+    queryClient.setQueryData(['v1', 'memo'], (old: { unsorted: string } | undefined) => ({
+      ...old,
+      unsorted: unsortedText,
+    }));
+  }, [unsortedText, memoInitialized, queryClient]);
 
   // AI整理提案
   const handleSort = async () => {
@@ -186,7 +219,7 @@ export default function MemoPage() {
         showToast("整理対象の項目がありません", "info");
       }
 
-      setTimeout(() => setSortDone(false), 3000);
+      setTimeout(() => setSortDone(false), AUTO_RESET_DELAY_MS);
     } catch (error) {
       console.error("Failed to sort memo:", error);
       showToast("整理提案に失敗しました", "warning");

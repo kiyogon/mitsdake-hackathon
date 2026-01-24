@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
+import { supabaseAdmin, requireAuth, getOrCreateUserId } from '@/lib/supabase/server';
 import { generateNextStepWithAI } from '@/lib/ai/gemini-v2';
 
 // POST: 候補を適用（タスクまたはナレッジに変換）
 export async function POST(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const userId = auth.userId;
+  const authUserId = auth.userId;
 
   try {
     const supabase = supabaseAdmin;
@@ -21,8 +21,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // auth.users.id と users.id は同じ
-    const internalUserId = userId;
+    // users テーブルの内部IDを取得
+    const userResult = await getOrCreateUserId(authUserId);
+    if (userResult.error) return userResult.error;
+    const internalUserId = userResult.userId;
 
     // 候補を取得（sorting_candidates_v2テーブル、内部user_idを使用）
     const { data: candidate, error: fetchError } = await supabase

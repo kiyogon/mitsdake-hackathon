@@ -1,32 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
+import { supabaseAdmin, requireAuth, getOrCreateUserId } from '@/lib/supabase/server';
 import { selectTodayTasks, TaskWithScore as ScoreInput } from '@/lib/utils/todayScore';
 import { todayString, nowTokyo } from '@/lib/utils/date';
-import { Task } from '@/types/database';
 import { generateNextStepWithAI } from '@/lib/ai/gemini-v2';
-
-// todosからTask形式に変換（todayScoreが期待する形式）
-function convertTodoToTask(todo: Record<string, unknown>): Task {
-  return {
-    id: todo.id as string,
-    user_id: todo.user_id as string,
-    title: todo.title as string,
-    status: todo.status as 'active' | 'waiting' | 'someday' | 'done',
-    due_at: todo.due_date as string | null, // due_date → due_at
-    last_touched_at: todo.last_action_at as string | null, // last_action_at → last_touched_at
-    estimate_min: null, // todosテーブルにはないのでnull
-    next_step: todo.next_step as string | null,
-    // 以下はtodayScoreで使用されないがTask型に必要
-    category: 'その他',
-    due_type: 'someday',
-    completion_criteria: null,
-    completed_next_steps: null,
-    completed_at: null,
-    priority_score: null,
-    created_at: todo.created_at as string,
-    updated_at: todo.updated_at as string,
-  };
-}
+import { convertTodoToScoreTask } from '@/lib/utils/task-todo-converter';
+import { computeDueType } from '@/lib/utils/due-date';
 
 /**
  * POST: 今やる3つを再計算
@@ -36,15 +14,17 @@ function convertTodoToTask(todo: Record<string, unknown>): Task {
 export async function POST(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const userId = auth.userId;
+  const authUserId = auth.userId;
 
   try {
     const supabase = supabaseAdmin;
     const today = todayString();
     const now = nowTokyo();
 
-    // auth.users.id と users.id は同じ
-    const internalUserId = userId;
+    // users テーブルの内部IDを取得
+    const userResult = await getOrCreateUserId(authUserId);
+    if (userResult.error) return userResult.error;
+    const internalUserId = userResult.userId;
 
     // アクティブなtodosを取得
     const { data: todos, error: fetchError } = await supabase
@@ -67,7 +47,7 @@ export async function POST(request: NextRequest) {
 
     // TaskWithScore形式に変換
     const tasksWithScores: ScoreInput[] = todos.map((todo) => ({
-      task: convertTodoToTask(todo),
+      task: convertTodoToScoreTask(todo),
       impactScore: undefined, // todosテーブルにはスコアがない
     }));
 
@@ -81,7 +61,7 @@ export async function POST(request: NextRequest) {
     const { data: existingFocus } = await supabase
       .from('daily_focus_v2')
       .select('id')
-      .eq('user_id', userId)
+      .eq('user_id', internalUserId)
       .eq('date', today)
       .single();
 
@@ -99,7 +79,7 @@ export async function POST(request: NextRequest) {
       await supabase
         .from('daily_focus_v2')
         .insert({
-          user_id: userId,
+          user_id: internalUserId,
           date: today,
           todo_ids: focusTodoIds,
         });
@@ -163,17 +143,22 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const userId = auth.userId;
+  const authUserId = auth.userId;
 
   try {
     const supabase = supabaseAdmin;
     const today = todayString();
 
+    // users テーブルの内部IDを取得
+    const userResult = await getOrCreateUserId(authUserId);
+    if (userResult.error) return userResult.error;
+    const internalUserId = userResult.userId;
+
     // 今日のフォーカスを取得 (daily_focus_v2テーブル)
     const { data: focus, error: focusError } = await supabase
       .from('daily_focus_v2')
       .select('*')
-      .eq('user_id', userId)
+      .eq('user_id', internalUserId)
       .eq('date', today)
       .single();
 
@@ -235,22 +220,4 @@ export async function GET(request: NextRequest) {
       { status: 500 }
     );
   }
-}
-
-// due_dateからdue_typeを計算
-function computeDueType(dueDate: string | null): string {
-  if (!dueDate) return 'someday';
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const due = new Date(dueDate);
-  due.setHours(0, 0, 0, 0);
-
-  const diffDays = Math.floor((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-
-  if (diffDays < 0) return 'overdue';
-  if (diffDays === 0) return 'today';
-  if (diffDays === 1) return 'tomorrow';
-  if (diffDays <= 7) return 'week';
-  return 'someday';
 }
