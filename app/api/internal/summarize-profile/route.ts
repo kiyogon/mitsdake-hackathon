@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
       if (parseError instanceof AIParseError) {
         console.error('AI response parse error:', parseError.rawResponse);
         return NextResponse.json(
-          { error: 'AIレスポンスの解析に失敗しました', details: parseError.message },
+          { success: false, error: { code: 'AI_PARSE_ERROR', message: 'AIレスポンスの解析に失敗しました' } },
           { status: 500 }
         );
       }
@@ -123,7 +123,7 @@ export async function POST(request: NextRequest) {
         {
           user_id: userId,
           profile_memo: memoText,
-          profile_summary: summaryText,
+          ai_organized_profile: summaryText,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'user_id' }
@@ -150,7 +150,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('POST /api/internal/summarize-profile error:', error);
     return NextResponse.json(
-      { error: 'プロファイルの要約に失敗しました' },
+      { success: false, error: { code: 'INTERNAL_ERROR', message: 'プロファイルの要約に失敗しました' } },
       { status: 500 }
     );
   }
@@ -221,7 +221,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('GET /api/internal/summarize-profile error:', error);
     return NextResponse.json(
-      { error: '統計データの取得に失敗しました' },
+      { success: false, error: { code: 'INTERNAL_ERROR', message: '統計データの取得に失敗しました' } },
       { status: 500 }
     );
   }

@@ -25,25 +25,25 @@ export function TabNavigation() {
   };
 
   return (
-    <nav className="fixed top-0 left-0 right-0 z-50 bg-cream border-b border-divider">
-      <div className="flex items-center px-4 lg:px-6 h-14 lg:h-16">
+    <nav className="sticky top-0 z-50 bg-cream border-b border-divider">
+      <div className="flex items-center px-4 h-14">
         {/* Left: Logo */}
-        <Link href="/" className="flex items-center mr-2 lg:mr-4">
+        <Link href="/" className="flex items-center mr-2">
           <img
             src="/icons/mitsdakelogo.png"
             alt="MITSDAKE"
-            className="h-12 lg:h-[72px] w-auto"
+            className="h-12 w-auto"
           />
         </Link>
 
         {/* Center: 3タブ */}
-        <div className="flex flex-1 justify-center gap-1 lg:gap-2">
+        <div className="flex flex-1 justify-center gap-1">
           {tabs.map((tab) => (
             <Link
               key={tab.href}
               href={tab.href}
               className={`
-                flex items-center justify-center px-3 lg:px-6 py-2 text-base lg:text-lg font-medium
+                flex items-center justify-center px-3 py-2 text-base font-medium
                 transition-colors relative whitespace-nowrap
                 ${
                   isActive(tab.href)
@@ -87,8 +87,8 @@ export function TabNavigation() {
           </Link>
         )}
 
-        {/* Right: spacer for balance (PC only) */}
-        <div className="hidden lg:block w-20" />
+        {/* Right: spacer for balance */}
+        <div className="w-8" />
       </div>
     </nav>
   );

@@ -4,6 +4,7 @@
  */
 
 import { Task, KnowledgeItem } from '@/types/database';
+import { resolveScoringPrompt } from '@/lib/constants/scoring';
 
 // ==================== タスク評価プロンプト ====================
 
@@ -315,6 +316,180 @@ ${recentKnowledgeList || 'なし'}
   "summary": "具体的なプロファイル要約（職種・プロジェクト・趣味を含む3-4文）",
   "interests": ["具体的な興味・関心1", "具体的な興味・関心2", "具体的な興味・関心3", "具体的な興味・関心4", "具体的な興味・関心5"],
   "work_style": "作業スタイルの特徴（並行プロジェクト数など）"
+}
+\`\`\``;
+}
+
+// ==================== Todoスコアリングプロンプト ====================
+
+export interface TodoForScoring {
+  title: string;
+  due_date: string | null;
+  estimate_min: number | null;
+}
+
+/**
+ * Todo登録時のAIスコアリングプロンプトを生成
+ * 6軸スコア + priority_score + next_step を算出
+ */
+export function buildTodoScoringPrompt(
+  todo: TodoForScoring,
+  options?: {
+    scoringPrompt?: string;
+    profileSummary?: string;
+  }
+): string {
+  const profileSection = options?.profileSummary
+    ? `## ユーザープロファイル
+
+${options.profileSummary}
+
+`
+    : '';
+
+  const scoringSection = `## ユーザーのスコアリング指示
+
+${resolveScoringPrompt(options?.scoringPrompt)}
+
+`;
+
+  const dueDateText = todo.due_date
+    ? `- 期限: ${todo.due_date}`
+    : '- 期限: なし';
+
+  const estimateText = todo.estimate_min != null
+    ? `- 見積もり時間: ${todo.estimate_min}分`
+    : '- 見積もり時間: 未設定';
+
+  const today = new Date().toISOString().split('T')[0];
+
+  return `あなたはタスク管理の専門家です。以下のTodoを6軸で評価してください。
+
+${profileSection}${scoringSection}## Todo情報
+
+- タイトル: ${todo.title}
+${dueDateText}
+${estimateText}
+- 今日の日付: ${today}
+
+## 6軸評価（各 0〜100 の整数）
+
+1. **due**（期限緊急度）: 期限が近いほど高い。期限なし=0、今日=100、明日=80、今週=50、来月以降=10
+2. **impact**（インパクト）: ビジネス・キャリア・生活への影響度。大きいほど高い
+3. **urgency**（緊急度）: 時間経過で価値が下がるか。期限以外の観点の緊急性
+4. **ease**（取り掛かりやすさ）: 短時間で着手・完了できるほど高い。15分以内=80+
+5. **project_priority**（案件重要度）: 所属プロジェクト・案件の重要度
+6. **independence**（独立性）: 他者依存が少ないほど高い。自分だけで完結=80+
+
+### next_step
+このTodoに取り組むための具体的な「次の一手」を1つだけ提案してください。
+- 動詞で始める（「〜を開く」「〜に連絡する」「〜を書く」）
+- 15分以内で完了できる粒度が理想
+- 曖昧な表現は避ける
+
+## 出力形式
+
+以下のJSON形式で出力してください。他のテキストは不要です。
+
+\`\`\`json
+{
+  "score_breakdown": {
+    "due": 0-100,
+    "impact": 0-100,
+    "urgency": 0-100,
+    "ease": 0-100,
+    "project_priority": 0-100,
+    "independence": 0-100
+  },
+  "next_step": "具体的な次の一手",
+  "reason": "スコアの理由（1文）"
+}
+\`\`\``;
+}
+
+// ==================== バッチTodoスコアリングプロンプト ====================
+
+export interface TodoForBatchScoring {
+  id: string;
+  title: string;
+  due_date: string | null;
+  estimate_min: number | null;
+  project_tag_name?: string | null;
+}
+
+/**
+ * 複数TodoのAIバッチスコアリングプロンプトを生成
+ * 6軸スコアを一括算出
+ */
+export function buildBatchTodoScoringPrompt(
+  todos: TodoForBatchScoring[],
+  options?: {
+    scoringPrompt?: string;
+    profileSummary?: string;
+  }
+): string {
+  const profileSection = options?.profileSummary
+    ? `## ユーザープロファイル
+
+${options.profileSummary}
+
+`
+    : '';
+
+  const scoringSection = `## ユーザーのスコアリング指示
+
+${resolveScoringPrompt(options?.scoringPrompt)}
+
+`;
+
+  const today = new Date().toISOString().split('T')[0];
+
+  const todoList = todos.map((t, i) => {
+    const due = t.due_date ? `期限:${t.due_date}` : '期限なし';
+    const est = t.estimate_min != null ? `見積:${t.estimate_min}分` : '見積なし';
+    const tag = t.project_tag_name ? `案件:${t.project_tag_name}` : '';
+    return `${i + 1}. [${t.id}] ${t.title} (${due}, ${est}${tag ? ', ' + tag : ''})`;
+  }).join('\n');
+
+  return `あなたはタスク管理の専門家です。以下の全Todoを6軸で一括評価してください。
+
+${profileSection}${scoringSection}## 今日の日付
+${today}
+
+## 6軸評価基準（各 0〜100 の整数）
+
+1. **due**: 期限緊急度。期限なし=0、今日=100、明日=80、今週=50、来月以降=10
+2. **impact**: ビジネス・キャリア・生活への影響度
+3. **urgency**: 期限以外の緊急性
+4. **ease**: 取り掛かりやすさ（短時間で着手・完了できるほど高い）
+5. **project_priority**: 案件の重要度
+6. **independence**: 独立性（他者依存が少ないほど高い）
+
+## やることリスト
+
+${todoList}
+
+## 出力形式
+
+以下のJSON形式で出力してください。他のテキストは不要です。
+**重要**: 入力リストの全IDに対して漏れなく1件ずつ返してください。IDは入力のものをそのまま使用し、新しいIDを作らないでください。
+
+\`\`\`json
+{
+  "scores": [
+    {
+      "id": "todo_id（入力リストのIDをそのまま使用）",
+      "score_breakdown": {
+        "due": 0-100,
+        "impact": 0-100,
+        "urgency": 0-100,
+        "ease": 0-100,
+        "project_priority": 0-100,
+        "independence": 0-100
+      },
+      "reason": "理由（1文）"
+    }
+  ]
 }
 \`\`\``;
 }

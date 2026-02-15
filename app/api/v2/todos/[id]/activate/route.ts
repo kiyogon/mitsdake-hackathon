@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
+import { checkIdempotency, recordOperation, releaseReservation } from '@/lib/middleware/idempotency';
 
 /**
  * POST: 待ち状態のやることをアクティブに戻す
@@ -10,26 +11,16 @@ export async function POST(
 ) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const authUserId = auth.userId;
+  const userId = auth.userId;
+  const { id: todoId } = await params;
+
+  // 冪等チェック（予約insert方式）
+  const { existingResponse, operationId } = await checkIdempotency(
+    request, userId, `/api/v2/todos/${todoId}/activate`, 'POST'
+  );
+  if (existingResponse) return existingResponse;
 
   try {
-    const { id: todoId } = await params;
-
-    // auth.users.id → users.google_account_id で紐付け
-    const { data: userRecord } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('google_account_id', authUserId)
-      .single();
-
-    if (!userRecord) {
-      return NextResponse.json(
-        { success: false, error: { code: 'USER_NOT_FOUND', message: 'ユーザーが見つかりません' } },
-        { status: 404 }
-      );
-    }
-
-    const userId = userRecord.id;
 
     // 対象のやることを取得
     const { data: todo, error: fetchError } = await supabaseAdmin
@@ -40,6 +31,7 @@ export async function POST(
       .single();
 
     if (fetchError || !todo) {
+      if (operationId) await releaseReservation(operationId, userId);
       return NextResponse.json(
         { success: false, error: { code: 'NOT_FOUND', message: 'やることが見つかりません' } },
         { status: 404 }
@@ -48,6 +40,7 @@ export async function POST(
 
     // status=waiting のみ activate 可能
     if (todo.status !== 'waiting') {
+      if (operationId) await releaseReservation(operationId, userId);
       return NextResponse.json(
         { success: false, error: { code: 'INVALID_STATUS', message: '待ち状態のやることのみアクティブにできます' } },
         { status: 400 }
@@ -67,12 +60,23 @@ export async function POST(
 
     if (updateError) throw updateError;
 
-    return NextResponse.json({
+    const responseBody = {
       success: true,
       data: { status: 'active' },
       meta: { timestamp: new Date().toISOString() }
-    });
+    };
+
+    // 操作ログ記録
+    if (operationId) {
+      await recordOperation(operationId, userId, 200, responseBody);
+    }
+
+    return NextResponse.json(responseBody);
   } catch (error) {
+    // 予約レコードを解放（再試行可能にする）
+    if (operationId) {
+      await releaseReservation(operationId, userId);
+    }
     console.error('POST /api/v2/todos/[id]/activate error:', error);
     return NextResponse.json(
       { success: false, error: { code: 'INTERNAL_ERROR', message: 'サーバーエラーが発生しました' } },

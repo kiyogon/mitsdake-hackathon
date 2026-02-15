@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
-import type { GoogleCalendar } from '@/types/database';
+import type { GoogleCalendar, GoogleCalendarUpdate } from '@/types/database';
 
 /**
  * GET: Googleカレンダー取得
@@ -11,25 +11,10 @@ export async function GET(
 ) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const authUserId = auth.userId;
+  const userId = auth.userId;
 
   try {
     const { id } = await params;
-
-    const { data: userRecord } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('google_account_id', authUserId)
-      .single();
-
-    if (!userRecord) {
-      return NextResponse.json(
-        { success: false, error: { code: 'USER_NOT_FOUND', message: 'ユーザーが見つかりません' } },
-        { status: 404 }
-      );
-    }
-
-    const userId = userRecord.id;
 
     const { data: calendar, error } = await supabaseAdmin
       .from('google_calendars')
@@ -68,29 +53,14 @@ export async function PUT(
 ) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const authUserId = auth.userId;
+  const userId = auth.userId;
 
   try {
     const { id } = await params;
-
-    const { data: userRecord } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('google_account_id', authUserId)
-      .single();
-
-    if (!userRecord) {
-      return NextResponse.json(
-        { success: false, error: { code: 'USER_NOT_FOUND', message: 'ユーザーが見つかりません' } },
-        { status: 404 }
-      );
-    }
-
-    const userId = userRecord.id;
     const body = await request.json();
     const { name, color, enabled } = body;
 
-    const updateData: Record<string, unknown> = {};
+    const updateData: GoogleCalendarUpdate = {};
     if (name !== undefined) updateData.name = name;
     if (color !== undefined) updateData.color = color;
     if (enabled !== undefined) updateData.enabled = enabled;
@@ -135,25 +105,10 @@ export async function DELETE(
 ) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const authUserId = auth.userId;
+  const userId = auth.userId;
 
   try {
     const { id } = await params;
-
-    const { data: userRecord } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('google_account_id', authUserId)
-      .single();
-
-    if (!userRecord) {
-      return NextResponse.json(
-        { success: false, error: { code: 'USER_NOT_FOUND', message: 'ユーザーが見つかりません' } },
-        { status: 404 }
-      );
-    }
-
-    const userId = userRecord.id;
 
     const { error } = await supabaseAdmin
       .from('google_calendars')

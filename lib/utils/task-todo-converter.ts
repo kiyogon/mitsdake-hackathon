@@ -9,7 +9,6 @@
  * - /app/api/internal/calc-today-focus/route.ts
  */
 
-import { Task, Todo } from "@/types/database";
 import { computeDueType } from "./due-date";
 
 /**
@@ -22,7 +21,6 @@ export interface TodoRow {
   status: string;
   due_date: string | null;
   next_step: string | null;
-  elapsed_seconds: number;
   created_at: string;
   updated_at: string;
   last_action_at: string;
@@ -42,7 +40,6 @@ export interface TaskResponse {
   due_date: string | null;
   due_type: string;
   next_step: string | null;
-  elapsed_seconds: number;
   created_at: string;
   updated_at: string;
   last_action_at: string;
@@ -110,7 +107,6 @@ export function convertTodoToTask(
     due_date: row.due_date,
     due_type: computeDueType(row.due_date),
     next_step: row.next_step,
-    elapsed_seconds: row.elapsed_seconds ?? 0,
     created_at: row.created_at,
     updated_at: row.updated_at,
     last_action_at: row.last_action_at,
@@ -120,37 +116,6 @@ export function convertTodoToTask(
     completion_criteria: null, // todosテーブルにはないためnull
     project_tag_id: row.project_tag_id ?? null,
     reason: row.reason ?? null,
-  };
-}
-
-/**
- * TodoからtodayScore用のTask形式に変換
- *
- * @param todo - todosテーブルの行またはRecord形式
- * @returns todayScore.tsが期待するTask形式
- */
-export function convertTodoToScoreTask(
-  todo: TodoRow | Record<string, unknown>
-): Task {
-  const row = todo as TodoRow;
-  return {
-    id: row.id,
-    user_id: row.user_id,
-    title: row.title,
-    status: row.status as "active" | "waiting" | "someday" | "done",
-    due_at: row.due_date, // due_date → due_at
-    last_touched_at: row.last_action_at, // last_action_at → last_touched_at
-    estimate_min: row.estimate_min ?? null,
-    next_step: row.next_step,
-    // 以下はtodayScoreで使用されないがTask型に必要
-    category: "その他",
-    due_type: computeDueType(row.due_date),
-    completion_criteria: null,
-    completed_next_steps: null,
-    completed_at: null,
-    priority_score: null,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
   };
 }
 

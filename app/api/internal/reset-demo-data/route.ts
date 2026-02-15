@@ -1,47 +1,62 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 import { todayString } from '@/lib/utils/date';
+import { DEFAULT_SCORING_PROMPT } from '@/lib/constants/scoring';
+import { DEFAULT_AI_ORGANIZED_PROFILE } from '@/lib/constants/profile';
 
 /**
  * POST: デモデータをリセット＆挿入
- * テスト用およびデモ用のデータを挿入する
+ * ?mode=smoke | full（デフォルト: full）
+ *
+ * 仕様: docs/05_test/demo_data_spec.md
  */
 export async function POST(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
   const userId = auth.userId;
 
+  const { searchParams } = new URL(request.url);
+  const mode = searchParams.get('mode') === 'smoke' ? 'smoke' : 'full';
+
   try {
     const supabase = supabaseAdmin;
     const today = todayString();
 
-    // usersテーブルから内部user_idを取得（todosテーブル用）
-    let internalUserId: string | null = null;
-    const { data: userRecord } = await supabase
-      .from('users')
-      .select('id')
-      .eq('google_account_id', userId)
-      .single();
-
-    if (userRecord) {
-      internalUserId = userRecord.id;
-    }
+    // 日付ヘルパー
+    const addDays = (base: string, days: number): string => {
+      const d = new Date(base + 'T00:00:00+09:00');
+      d.setDate(d.getDate() + days);
+      return d.toISOString().split('T')[0];
+    };
+    const daysAgoISO = (days: number): string => {
+      const d = new Date();
+      d.setDate(d.getDate() - days);
+      return d.toISOString();
+    };
 
     // ========================================
-    // Step 1: 既存データを削除（順序が重要）
+    // Step 1: 既存データを全削除（FK依存順: 子→親）
     // ========================================
+    // --- 現行テーブル（Phase 2+） ---
+    await supabase.from('note_tag_links').delete().neq('note_id', '00000000-0000-0000-0000-000000000000');
+    await supabase.from('note_project_tag_links').delete().neq('note_id', '00000000-0000-0000-0000-000000000000');
+    await supabase.from('operation_logs').delete().eq('user_id', userId);
+    await supabase.from('sorting_candidates_v2').delete().eq('user_id', userId);
+    await supabase.from('daily_focus_v2').delete().eq('user_id', userId);
+    await supabase.from('archives').delete().eq('user_id', userId);
+    await supabase.from('todos').delete().eq('user_id', userId);
+    await supabase.from('notes').delete().eq('user_id', userId);
+    await supabase.from('raw_memos').delete().eq('user_id', userId);
+    await supabase.from('note_tags').delete().eq('user_id', userId);
+    await supabase.from('google_calendars').delete().eq('user_id', userId);
+    await supabase.from('project_tags').delete().eq('user_id', userId);
 
-    // 依存関係のある順に削除
-    await supabase.from('knowledge_tags').delete().eq('knowledge_id', userId).neq('knowledge_id', userId); // ダミー条件
+    // --- Legacy テーブル ---
+    await supabase.from('knowledge_tags').delete().neq('knowledge_id', '00000000-0000-0000-0000-000000000000');
     await supabase.from('sorting_candidates').delete().eq('user_id', userId);
     await supabase.from('daily_focus').delete().eq('user_id', userId);
-    await supabase.from('daily_focus_v2').delete().eq('user_id', userId);
     await supabase.from('task_scores').delete().eq('user_id', userId);
     await supabase.from('tasks').delete().eq('user_id', userId);
-    // todosテーブルは内部user_idを使用
-    if (internalUserId) {
-      await supabase.from('todos').delete().eq('user_id', internalUserId);
-    }
     await supabase.from('knowledge_items').delete().eq('user_id', userId);
     await supabase.from('tags').delete().eq('user_id', userId);
     await supabase.from('memos').delete().eq('user_id', userId);
@@ -49,468 +64,311 @@ export async function POST(request: NextRequest) {
     await supabase.from('today_schedules').delete().eq('user_id', userId);
 
     // ========================================
-    // Step 2: デモデータを挿入
+    // Step 2: デモデータを挿入（親→子）
     // ========================================
 
-    // タグを挿入
-    const { data: tags } = await supabase
-      .from('tags')
-      .insert([
-        { user_id: userId, name: '開発' },
-        { user_id: userId, name: 'AI活用' },
-        { user_id: userId, name: 'デザイン' },
-        { user_id: userId, name: '料理レシピ' },
-        { user_id: userId, name: '読書メモ' },
-        { user_id: userId, name: 'ツール' },
-        { user_id: userId, name: '副業' },
-        { user_id: userId, name: '健康' },
-      ])
+    // --- project_tags ---
+    const projectTagRows = [
+      { user_id: userId, name: 'A社', color: '#C4785C', sort_order: 1 }, // terracotta
+      { user_id: userId, name: 'B社', color: '#7D8B6A', sort_order: 2 }, // olive
+      { user_id: userId, name: 'C社', color: '#D4A84B', sort_order: 3 }, // mustard
+    ];
+    const { data: projectTags } = await supabase
+      .from('project_tags')
+      .insert(projectTagRows)
       .select();
 
-    // タスクを挿入（様々なステータス・期限タイプ）
-    const { data: tasks } = await supabase
-      .from('tasks')
-      .insert([
-        // === アクティブタスク（仕事） ===
-        {
-          user_id: userId,
-          title: 'ECサイトの商品一覧ページのパフォーマンス改善',
-          category: '仕事',
-          status: 'active',
-          due_type: 'today',
-          estimate_min: 45,
-          next_step: 'Chrome DevToolsのLighthouseでCurrent Scoreを確認する',
-          completion_criteria: 'LCP 2.5秒以下、FID 100ms以下を達成',
-        },
-        {
-          user_id: userId,
-          title: '新機能のAPI設計書をNotionにまとめる',
-          category: '仕事',
-          status: 'active',
-          due_type: 'tomorrow',
-          estimate_min: 60,
-          next_step: 'Notionを開いて「API設計」ページを新規作成する',
-          completion_criteria: 'エンドポイント一覧、リクエスト/レスポンス例、認証方式が記載されている',
-        },
-        {
-          user_id: userId,
-          title: '金曜日のスプリントレビューのデモ準備',
-          category: '仕事',
-          status: 'active',
-          due_type: 'week',
-          estimate_min: 30,
-          next_step: 'デモで見せる機能を3つピックアップする',
-        },
-        {
-          user_id: userId,
-          title: '新人エンジニアのコードレビュー（PR #234）',
-          category: '仕事',
-          status: 'active',
-          due_type: 'today',
-          estimate_min: 20,
-          next_step: 'GitHubを開いてPR #234を表示する',
-        },
-        // === アクティブタスク（副業） ===
-        {
-          user_id: userId,
-          title: 'クライアントA社のLP改修見積もり作成',
-          category: '副業',
-          status: 'active',
-          due_type: 'week',
-          estimate_min: 40,
-          next_step: 'スプレッドシートで見積もりテンプレートを開く',
-        },
-        {
-          user_id: userId,
-          title: 'ポートフォリオサイトに最新の実績を追加',
-          category: '副業',
-          status: 'active',
-          due_type: 'someday',
-          estimate_min: 30,
-        },
-        // === アクティブタスク（プライベート） ===
-        {
-          user_id: userId,
-          title: '来週の歯医者予約を取る',
-          category: 'プライベート',
-          status: 'active',
-          due_type: 'tomorrow',
-          estimate_min: 5,
-          next_step: '電話帳から歯医者の番号を探す',
-        },
-        {
-          user_id: userId,
-          title: '確定申告用の医療費レシートを整理',
-          category: 'プライベート',
-          status: 'active',
-          due_type: 'week',
-          estimate_min: 20,
-        },
-        {
-          user_id: userId,
-          title: '週末に作る料理のレシピを決める',
-          category: 'プライベート',
-          status: 'active',
-          due_type: 'week',
-          estimate_min: 10,
-          next_step: 'クックパッドで「鶏肉 簡単」で検索する',
-        },
-        // === 待ちタスク ===
-        {
-          user_id: userId,
-          title: 'インフラチームからのAWS権限付与を待つ',
-          category: '仕事',
-          status: 'waiting',
-          due_type: 'week',
-          estimate_min: 5,
-        },
-        {
-          user_id: userId,
-          title: 'クライアントB社からのフィードバック待ち',
-          category: '副業',
-          status: 'waiting',
-          due_type: 'someday',
-          estimate_min: 10,
-        },
-        {
-          user_id: userId,
-          title: '注文した技術書の到着待ち',
-          category: 'プライベート',
-          status: 'waiting',
-          due_type: 'week',
-          estimate_min: 5,
-        },
-        // === いつかタスク ===
-        {
-          user_id: userId,
-          title: 'Rustの基礎をUdemyで学ぶ',
-          category: '学習',
-          status: 'someday',
-          due_type: 'someday',
-          estimate_min: 180,
-        },
-        {
-          user_id: userId,
-          title: 'キッチンの収納を見直す',
-          category: 'プライベート',
-          status: 'someday',
-          due_type: 'someday',
-          estimate_min: 60,
-        },
-        {
-          user_id: userId,
-          title: 'ブログ記事「Next.js 15のServer Actions実践ガイド」を書く',
-          category: '副業',
-          status: 'someday',
-          due_type: 'someday',
-          estimate_min: 120,
-        },
-        // === 完了タスク ===
-        {
-          user_id: userId,
-          title: '月次の1on1ミーティング資料を作成',
-          category: '仕事',
-          status: 'done',
-          due_type: 'someday',
-          estimate_min: 30,
-          completed_at: new Date(Date.now() - 86400000).toISOString(),
-        },
-        {
-          user_id: userId,
-          title: 'チームSlackのカスタム絵文字を追加',
-          category: '仕事',
-          status: 'done',
-          due_type: 'someday',
-          estimate_min: 10,
-          completed_at: new Date(Date.now() - 172800000).toISOString(),
-        },
-      ])
-      .select();
+    const tagByName = (name: string) => projectTags?.find(t => t.name === name);
 
-    // タスクスコアを挿入
-    if (tasks && tasks.length > 0) {
-      const scores = tasks.slice(0, 5).map((task, index) => ({
+    // --- todos ---
+    // BUG-4対策: Supabaseバッチinsertでは一部の行だけフィールドを持つと
+    // 持たない行で null が送信されDEFAULTが効かないため、全行に明示設定
+    const now = new Date().toISOString();
+
+    // T11-06: score_breakdown (6軸) を全Todoに設定
+    // 3つだけ画面でタグ切替しても常に3件表示されるよう、A/B/C/未分類でactiveを3件以上用意
+    const todoRows = [
+      // --- B社 (active 3件以上) ---
+      {
         user_id: userId,
-        task_id: task.id,
-        impact_score: Math.max(1, 5 - index),
-        urgency_score: Math.max(1, 4 - Math.floor(index / 2)),
-        priority_score: 50 + (5 - index) * 10,
-      }));
-      await supabase.from('task_scores').insert(scores);
+        title: '2月請求差分を当日中に返答する',
+        status: 'active',
+        due_date: today,
+        next_step: '請求書No.2026-02と稼働CSVを突合する',
+        project_tag_id: tagByName('B社')?.id,
+        reason: '今日中の返答が必要',
+        priority_score: 92,
+        score_breakdown: { due: 100, impact: 90, urgency: 98, ease: 78, project_priority: 94, independence: 90 },
+        estimate_min: 20,
+        last_action_at: now,
+      },
+      {
+        user_id: userId,
+        title: '配信停止案件を一次切り分けする',
+        status: 'active',
+        due_date: addDays(today, 1),
+        next_step: '直近24hログでエラー上位3件を抽出する',
+        project_tag_id: tagByName('B社')?.id,
+        reason: null as string | null,
+        priority_score: 82,
+        score_breakdown: { due: 80, impact: 84, urgency: 82, ease: 78, project_priority: 84, independence: 84 },
+        estimate_min: 25,
+        last_action_at: now,
+      },
+      {
+        user_id: userId,
+        title: '除外設定の更新理由を共有用にまとめる',
+        status: 'active',
+        due_date: addDays(today, 1),
+        next_step: '更新前後の差分を3行でメモする',
+        project_tag_id: tagByName('B社')?.id,
+        reason: null as string | null,
+        priority_score: 77,
+        score_breakdown: { due: 80, impact: 76, urgency: 74, ease: 76, project_priority: 78, independence: 78 },
+        estimate_min: 20,
+        last_action_at: now,
+      },
+
+      // --- A社 (active 3件以上) ---
+      {
+        user_id: userId,
+        title: '初回離脱の上位3理由を確定する',
+        status: 'active',
+        due_date: addDays(today, 1),
+        next_step: 'GA4で初回ステップ離脱率を抽出する',
+        project_tag_id: tagByName('A社')?.id,
+        reason: '明日のMTG前に確定が必要',
+        priority_score: 88,
+        score_breakdown: { due: 80, impact: 92, urgency: 82, ease: 84, project_priority: 92, independence: 96 },
+        estimate_min: 25,
+        last_action_at: now,
+      },
+      {
+        user_id: userId,
+        title: 'CS週次レポート1ページを作る',
+        status: 'active',
+        due_date: addDays(today, 2),
+        next_step: 'テンプレートを開いてKPI3つを入力する',
+        project_tag_id: tagByName('A社')?.id,
+        reason: null as string | null,
+        priority_score: 76,
+        score_breakdown: { due: 60, impact: 80, urgency: 68, ease: 82, project_priority: 84, independence: 82 },
+        estimate_min: 15,
+        last_action_at: now,
+      },
+      {
+        user_id: userId,
+        title: 'A社1on1の相談論点を箇条書き化',
+        status: 'active',
+        due_date: addDays(today, 2),
+        next_step: 'Notionに相談項目を3行で書く',
+        project_tag_id: tagByName('A社')?.id,
+        reason: null as string | null,
+        priority_score: 73,
+        score_breakdown: { due: 60, impact: 74, urgency: 66, ease: 84, project_priority: 76, independence: 78 },
+        estimate_min: 10,
+        last_action_at: now,
+      },
+
+      // --- C社 (active 3件以上) ---
+      {
+        user_id: userId,
+        title: '採用LP見出し2案を作成する',
+        status: 'active',
+        due_date: addDays(today, 1),
+        next_step: '既存LP見出しを抜き出して2案に書き換える',
+        project_tag_id: tagByName('C社')?.id,
+        reason: 'レビュー前に叩き台が必要',
+        priority_score: 85,
+        score_breakdown: { due: 80, impact: 88, urgency: 78, ease: 82, project_priority: 90, independence: 92 },
+        estimate_min: 30,
+        last_action_at: now,
+      },
+      {
+        user_id: userId,
+        title: '候補者返信テンプレを更新する',
+        status: 'active',
+        due_date: addDays(today, 2),
+        next_step: '最新FAQ3件を返信テンプレへ反映する',
+        project_tag_id: tagByName('C社')?.id,
+        reason: null as string | null,
+        priority_score: 74,
+        score_breakdown: { due: 60, impact: 78, urgency: 66, ease: 80, project_priority: 82, independence: 78 },
+        estimate_min: 20,
+        last_action_at: now,
+      },
+      {
+        user_id: userId,
+        title: '面談記事の構成メモを作る',
+        status: 'active',
+        due_date: addDays(today, 3),
+        next_step: '既存記事3本から見出しを抜き出す',
+        project_tag_id: tagByName('C社')?.id,
+        reason: null as string | null,
+        priority_score: 69,
+        score_breakdown: { due: 50, impact: 72, urgency: 60, ease: 72, project_priority: 74, independence: 86 },
+        estimate_min: 20,
+        last_action_at: now,
+      },
+
+      // --- 未分類 (private想定, active 3件以上) ---
+      {
+        user_id: userId,
+        title: '週末デート候補を3件に絞る',
+        status: 'active',
+        due_date: addDays(today, 4),
+        next_step: '地図アプリで候補店を3件保存する',
+        project_tag_id: undefined as string | undefined,
+        reason: null as string | null,
+        priority_score: 68,
+        score_breakdown: { due: 50, impact: 70, urgency: 52, ease: 90, project_priority: 50, independence: 96 },
+        estimate_min: 15,
+        last_action_at: now,
+      },
+      {
+        user_id: userId,
+        title: 'クリーニング受け取り日時を決める',
+        status: 'active',
+        due_date: addDays(today, 2),
+        next_step: '店舗の営業時間を確認して受け取り時間を連絡する',
+        project_tag_id: undefined as string | undefined,
+        reason: null as string | null,
+        priority_score: 62,
+        score_breakdown: { due: 70, impact: 50, urgency: 58, ease: 76, project_priority: 42, independence: 76 },
+        estimate_min: 10,
+        last_action_at: now,
+      },
+      {
+        user_id: userId,
+        title: 'ランニングシューズ比較メモを作る',
+        status: 'active',
+        due_date: null,
+        next_step: '候補3足の重量と価格をメモする',
+        project_tag_id: undefined as string | undefined,
+        reason: null as string | null,
+        priority_score: 59,
+        score_breakdown: { due: 0, impact: 62, urgency: 48, ease: 62, project_priority: 38, independence: 84 },
+        estimate_min: 25,
+        last_action_at: now,
+      },
+
+      // --- waiting（待ちリスト表示用） ---
+      {
+        user_id: userId,
+        title: '広告配信面の除外設定を更新する',
+        status: 'waiting',
+        due_date: addDays(today, 3),
+        next_step: '除外プレースメントを5件追加する',
+        project_tag_id: tagByName('B社')?.id,
+        reason: null as string | null,
+        priority_score: 65,
+        score_breakdown: { due: 60, impact: 72, urgency: 62, ease: 68, project_priority: 70, independence: 58 },
+        estimate_min: 20,
+        last_action_at: now,
+      },
+    ];
+
+    const { data: todos } = await supabase
+      .from('todos')
+      .insert(todoRows)
+      .select();
+
+    // デモ要件: A社/B社/C社/未分類それぞれで active が3件以上あることを保証
+    if (todos) {
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      const activeTodos = todos.filter((t) =>
+        t.status === 'active'
+        && (!!t.last_action_at ? new Date(t.last_action_at) >= sevenDaysAgo : true)
+      );
+
+      const aTagId = tagByName('A社')?.id ?? null;
+      const bTagId = tagByName('B社')?.id ?? null;
+      const cTagId = tagByName('C社')?.id ?? null;
+
+      const countsByBucket = {
+        'A社': activeTodos.filter((t) => t.project_tag_id === aTagId).length,
+        'B社': activeTodos.filter((t) => t.project_tag_id === bTagId).length,
+        'C社': activeTodos.filter((t) => t.project_tag_id === cTagId).length,
+        '未分類': activeTodos.filter((t) => !t.project_tag_id).length,
+      };
+
+      const insufficient = Object.entries(countsByBucket)
+        .filter(([, count]) => count < 3)
+        .map(([bucket, count]) => `${bucket}:${count}`);
+
+      if (insufficient.length > 0) {
+        throw new Error(`デモデータ不足: ${insufficient.join(', ')}`);
+      }
     }
 
-    // 案件タグを挿入
-    let projectTags: Array<{ id: string; name: string }> | null = null;
-    if (internalUserId) {
-      // 既存の案件タグを削除
-      await supabase.from('project_tags').delete().eq('user_id', internalUserId);
-
-      const { data: projectTagsData } = await supabase
-        .from('project_tags')
-        .insert([
-          { user_id: internalUserId, name: 'A社', color: '#3B82F6', sort_order: 1 },
-          { user_id: internalUserId, name: 'B社', color: '#10B981', sort_order: 2 },
-          { user_id: internalUserId, name: 'C社', color: '#F59E0B', sort_order: 3 },
-          { user_id: internalUserId, name: 'Private', color: '#8B5CF6', sort_order: 4 },
-        ])
-        .select();
-      projectTags = projectTagsData;
-    }
-
-    // todosテーブルにデモデータを挿入（内部user_idを使用、案件タグ付き）
-    let todos: Array<{ id: string }> | null = null;
-    if (internalUserId && projectTags) {
-      const aTag = projectTags.find(t => t.name === 'A社');
-      const bTag = projectTags.find(t => t.name === 'B社');
-      const cTag = projectTags.find(t => t.name === 'C社');
-      const privateTag = projectTags.find(t => t.name === 'Private');
-
-      const { data: todosData } = await supabase
-        .from('todos')
-        .insert([
-          // === A社の案件 ===
-          {
-            user_id: internalUserId,
-            title: '1週間後の勉強会の企画をする',
-            status: 'active',
-            due_date: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
-            next_step: '過去の勉強会資料を開く',
-            project_tag_id: aTag?.id,
-            reason: '来週の勉強会に間に合わせる必要があります',
-          },
-          {
-            user_id: internalUserId,
-            title: 'API設計レビューを依頼する',
-            status: 'active',
-            due_date: today,
-            next_step: 'Slackでチームに連絡を入れる',
-            project_tag_id: aTag?.id,
-            reason: '今日が期限です',
-          },
-          // === B社の案件 ===
-          {
-            user_id: internalUserId,
-            title: '引っ越しにかかる費用を表にまとめる',
-            status: 'active',
-            due_date: new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0],
-            next_step: 'スプレッドシートを新規作成する',
-            project_tag_id: bTag?.id,
-          },
-          {
-            user_id: internalUserId,
-            title: 'クライアントへ進捗報告メールを送る',
-            status: 'waiting',
-            due_date: new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0],
-            next_step: 'Gmailを開いて下書きを作成する',
-            project_tag_id: bTag?.id,
-          },
-          // === C社の案件 ===
-          {
-            user_id: internalUserId,
-            title: '金融庁向けドキュメントのシステム方針を書く',
-            status: 'active',
-            due_date: new Date(Date.now() + 5 * 86400000).toISOString().split('T')[0],
-            next_step: '要件一覧を読み直す',
-            project_tag_id: cTag?.id,
-          },
-          // === Privateの案件 ===
-          {
-            user_id: internalUserId,
-            title: '豚の角煮の作り方を調べる',
-            status: 'active',
-            due_date: new Date(Date.now() + 86400000).toISOString().split('T')[0],
-            next_step: 'レシピサイトで材料を確認する',
-            project_tag_id: privateTag?.id,
-            reason: '明日の夕飯に作りたい',
-          },
-          {
-            user_id: internalUserId,
-            title: '来週の歯医者予約を取る',
-            status: 'active',
-            due_date: new Date(Date.now() + 86400000).toISOString().split('T')[0],
-            next_step: '電話帳から歯医者の番号を探す',
-            project_tag_id: privateTag?.id,
-          },
-          {
-            user_id: internalUserId,
-            title: '確定申告用の医療費レシートを整理',
-            status: 'active',
-            due_date: new Date(Date.now() + 10 * 86400000).toISOString().split('T')[0],
-            project_tag_id: privateTag?.id,
-          },
-        ])
-        .select();
-      todos = todosData;
-
-      // 今日のフォーカスを設定（daily_focus_v2テーブル）
-      if (todos && todos.length >= 3) {
+    // --- daily_focus_v2 ---
+    // T12-06: priority_score DESC で上位3件のactiveを選出（7日放置は除外）
+    let dailyFocusCount = 0;
+    if (todos && todos.length >= 3) {
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      const activeTodos = todos
+        .filter(t => t.status === 'active' && new Date(t.last_action_at) >= sevenDaysAgo)
+        .sort((a, b) => (b.priority_score ?? 0) - (a.priority_score ?? 0));
+      const top3Ids = activeTodos.slice(0, 3).map(t => t.id);
+      if (top3Ids.length > 0) {
         await supabase.from('daily_focus_v2').insert({
           user_id: userId,
           date: today,
-          todo_ids: [todos[0].id, todos[2].id, todos[4].id],
+          todo_ids: top3Ids,
         });
+        dailyFocusCount = 1;
       }
     }
 
-    // ナレッジを挿入（より具体的な知識メモ）
-    const { data: knowledgeItems } = await supabase
-      .from('knowledge_items')
-      .insert([
-        // === 開発関連 ===
-        {
-          user_id: userId,
-          title: 'Next.js App RouterでのRSC (React Server Components) の使い分け',
-          url: 'https://nextjs.org/docs/app/building-your-application/rendering/server-components',
-          stage: 'proved',
-        },
-        {
-          user_id: userId,
-          title: 'Prismaでトランザクション: $transaction([]) でバッチ処理',
-          stage: 'proved',
-        },
-        {
-          user_id: userId,
-          title: 'TanStack Query v5の新機能: useQueryのgcTime設定',
-          url: 'https://tanstack.com/query/latest',
-          stage: 'trial',
-        },
-        {
-          user_id: userId,
-          title: 'VSCodeでマルチカーソル: Cmd+D で同じ単語を選択',
-          stage: 'proved',
-        },
-        {
-          user_id: userId,
-          title: 'Git rebase -i で直近のコミットを整理する方法',
-          stage: 'proved',
-        },
-        // === AI関連 ===
-        {
-          user_id: userId,
-          title: 'Claude APIのストリーミングレスポンス実装パターン',
-          stage: 'trial',
-        },
-        {
-          user_id: userId,
-          title: 'プロンプト設計: Few-shot examplesで精度向上',
-          stage: 'proved',
-        },
-        // === 料理レシピ ===
-        {
-          user_id: userId,
-          title: '鶏むね肉を柔らかくする方法: 塩麹に30分漬ける',
-          stage: 'proved',
-        },
-        {
-          user_id: userId,
-          title: 'パスタを茹でる時の塩分: 水1Lに対して塩10g',
-          stage: 'proved',
-        },
-        {
-          user_id: userId,
-          title: '野菜炒めのコツ: 強火で短時間、水分を出さない',
-          stage: 'trial',
-        },
-        // === ツール ===
-        {
-          user_id: userId,
-          title: 'Notion AI: / コマンドでAI機能を呼び出せる',
-          stage: 'proved',
-        },
-        {
-          user_id: userId,
-          title: 'Arc ブラウザ: Cmd+T で新しいタブ、Cmd+S でスプリット',
-          stage: 'proved',
-        },
-        // === 読書メモ ===
-        {
-          user_id: userId,
-          title: '「エンジニアリングマネージャーの仕事」: 1on1は週1回30分が基本',
-          stage: 'proved',
-        },
-        {
-          user_id: userId,
-          title: '「リファクタリング」: 小さなステップで安全に変更',
-          stage: 'proved',
-        },
-      ])
-      .select();
-
-    // ナレッジとタグを紐付け
-    if (knowledgeItems && tags) {
-      const devTag = tags.find(t => t.name === '開発');
-      const aiTag = tags.find(t => t.name === 'AI活用');
-      const recipeTag = tags.find(t => t.name === '料理レシピ');
-      const toolTag = tags.find(t => t.name === 'ツール');
-      const bookTag = tags.find(t => t.name === '読書メモ');
-
-      const tagMappings: { knowledge_id: string; tag_id: string }[] = [];
-
-      // 開発関連（最初の5件）
-      if (devTag) {
-        knowledgeItems.slice(0, 5).forEach(k => {
-          tagMappings.push({ knowledge_id: k.id, tag_id: devTag.id });
-        });
-      }
-      // AI関連（6-7件目）
-      if (aiTag) {
-        knowledgeItems.slice(5, 7).forEach(k => {
-          tagMappings.push({ knowledge_id: k.id, tag_id: aiTag.id });
-        });
-      }
-      // 料理レシピ（8-10件目）
-      if (recipeTag) {
-        knowledgeItems.slice(7, 10).forEach(k => {
-          tagMappings.push({ knowledge_id: k.id, tag_id: recipeTag.id });
-        });
-      }
-      // ツール（11-12件目）
-      if (toolTag) {
-        knowledgeItems.slice(10, 12).forEach(k => {
-          tagMappings.push({ knowledge_id: k.id, tag_id: toolTag.id });
-        });
-      }
-      // 読書メモ（13-14件目）
-      if (bookTag) {
-        knowledgeItems.slice(12, 14).forEach(k => {
-          tagMappings.push({ knowledge_id: k.id, tag_id: bookTag.id });
-        });
-      }
-
-      if (tagMappings.length > 0) {
-        await supabase.from('knowledge_tags').insert(tagMappings);
-      }
-    }
-
-    // メモを挿入（より現実的な内容）
-    await supabase.from('memos').insert({
+    // --- raw_memos ---
+    await supabase.from('raw_memos').upsert({
       user_id: userId,
-      sorted: '# 整理済みメモ\n\n## 今週の目標\n- ECサイトのパフォーマンス改善を完了させる\n- 副業の見積もりを提出する\n\n## 買い物リスト\n- 無印良品でファイルボックス\n- ダイソーで100円クリップ',
-      unsorted: `来週の1on1で話すこと: キャリアの方向性について相談
-新しいモニターアームが欲しい、Amazonで調べる
-週末の晩ごはん: 鶏肉の照り焼き、副菜は小松菜のおひたし
-確定申告の書類、2月中に整理する
-チームの飲み会、金曜日に設定したい
-Next.js 15のキャッシュ戦略について記事を書く
-ジムの契約更新、来月まで
-親の誕生日プレゼント何にしよう
-Claude MCPサーバーの作り方を調べる
-歯医者の予約、午後がいい
-美容院の予約を取る（前回から2ヶ月経った）
-冷蔵庫の野菜室の整理
-会社の健康診断の結果を確認
-友人の結婚式のご祝儀袋を買う
-車検の見積もり、3社比較する
-部屋の模様替えのアイデアをPinterestで探す`,
+      content: `A社: 1on1で相談する論点を3行で整理
+B社: 週次定例までに除外設定の更新理由をまとめる
+C社: プロトタイプのデモ導線を見直す`,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'user_id' });
+
+    // --- user_profiles ---
+    await supabase.from('user_profiles').insert({
+      user_id: userId,
+      profile_memo: `40歳、フリーランスエンジニア、3社（A社、B社、C社）の案件を掛け持ち
+A社: AIコンサル
+B社: DXコンサル
+C社: プロトタイプ開発`,
+      ai_organized_profile: DEFAULT_AI_ORGANIZED_PROFILE,
+      scoring_prompt: DEFAULT_SCORING_PROMPT,
     });
 
-    // ノートを挿入（多様なデモデータ）
-    if (internalUserId) {
-      await supabase.from('notes').delete().eq('user_id', internalUserId);
-      await supabase.from('notes').insert([
-        {
-          user_id: internalUserId,
-          content: `週次レビューテンプレート
+    // --- full モード追加データ ---
+    let notesCount = 0;
+    let noteTagsCount = 0;
+    let archivesCount = 0;
+
+    if (mode === 'full') {
+      // --- note_tags ---
+      const { data: noteTags } = await supabase
+        .from('note_tags')
+        .insert([
+          { user_id: userId, name: '会議', color: '#C4785C' },
+          { user_id: userId, name: '個人', color: '#8B7E74' },
+        ])
+        .select();
+      noteTagsCount = noteTags?.length || 0;
+
+      const meetingTag = noteTags?.find(t => t.name === '会議');
+      const personalTag = noteTags?.find(t => t.name === '個人');
+
+      // --- notes ---
+      const { data: notes } = await supabase
+        .from('notes')
+        .insert([
+          // #1 pinned, project_tag: A社
+          {
+            user_id: userId,
+            content: `週次レビューテンプレート
 
 ## 今週やったこと
 -
@@ -519,203 +377,139 @@ Claude MCPサーバーの作り方を調べる
 -
 
 ## 来週やりたいこと
--
+-`,
+            pinned: true,
+          },
+          // #2 project_tag: B社
+          {
+            user_id: userId,
+            content: `B社 請求運用チェックリスト
 
-## 振り返り（KPT）
-### Keep（続けたいこと）
--
+## 締め日
+- 毎月末日 18:00
 
-### Problem（改善したいこと）
--
+## 手順
+- 請求書番号と稼働CSVを突合
+- 差分があればSlackで確認`,
+            pinned: false,
+          },
+          // #3 pinned, project_tag: C社
+          {
+            user_id: userId,
+            content: `C社 プロトタイプデモ導線メモ
 
-### Try（挑戦したいこと）
-- `,
-          pinned: true,
-        },
-        {
-          user_id: internalUserId,
-          content: `1on1 ミーティングメモ
+## 導線
+- LP -> フォーム -> 完了画面
 
-## 相手: 山田さん
-## 日時: 2026/1/13
-
-### 話したこと
-- キャリアの方向性について
-- 現在のプロジェクトの進捗
-- スキルアップしたい領域
-
-### ネクストアクション
-- 技術書の輪読会を提案する
-- 次回は2週間後`,
-          pinned: false,
-        },
-        {
-          user_id: internalUserId,
-          content: `鶏肉の照り焼きレシピ
-
-## 材料（2人分）
-- 鶏もも肉 300g
-- しょうゆ 大さじ2
-- みりん 大さじ2
-- 酒 大さじ1
-- 砂糖 小さじ1
-
-## 作り方
-1. 鶏肉を一口大に切る
-2. フライパンに油を熱し、皮目から焼く
-3. 両面に焼き色がついたら調味料を加える
-4. 煮詰めながら絡める
-5. 完成！
-
-## コツ
-- 皮目をカリカリに焼くと美味しい
-- 火が強すぎると焦げるので注意`,
-          pinned: true,
-        },
-        {
-          user_id: internalUserId,
-          content: `読書メモ: エンジニアリングマネージャーの仕事
-
-## 概要
-エンジニアリングマネージャーの役割と実践について書かれた本。
-
-## 印象に残った点
-- 1on1は週1回30分が基本
-- フィードバックは具体的に、すぐに
-- チームの心理的安全性が最優先
-
-## 実践したいこと
-- 週次の1on1を習慣化
-- 称賛は公の場で、指摘は1対1で`,
-          pinned: false,
-        },
-        {
-          user_id: internalUserId,
-          content: `プロジェクト振り返り: ECサイトリニューアル
-
-## プロジェクト概要
-- 期間: 2025/10 〜 2026/1
-- チーム: 5名
-- 技術: Next.js, Prisma, PostgreSQL
-
-## よかった点
-- スプリント単位でのリリースが機能した
-- デザイナーとの連携がスムーズだった
-
-## 改善点
-- テストカバレッジが低かった
-- ドキュメント整備が後回しになった
-
-## 次に活かすこと
-- テストファーストで進める
-- 週1でドキュメント更新タイムを設ける`,
-          pinned: false,
-        },
-        {
-          user_id: internalUserId,
-          content: `旅行計画: 京都 3月中旬
-
-## 日程
-3月15日(土) 〜 17日(月) 2泊3日
-
-## 宿泊先候補
-- ホテルA（京都駅徒歩5分）
-- 町家ゲストハウス（祇園エリア）
+## 改善案
+- フォーム項目を2つ削減
+- 完了画面に次アクションを追加`,
+            pinned: true,
+          },
+          // #4 プライベート（未分類）
+          {
+            user_id: userId,
+            content: `週末候補メモ
 
 ## 行きたい場所
-- 清水寺（朝イチがおすすめ）
-- 嵐山 竹林の道
-- 伏見稲荷大社
-- 錦市場で食べ歩き
+- 美術館
+- カフェ
+- 散歩コース`,
+            pinned: false,
+          },
+          // #5 pinned, project_tag: B社
+          {
+            user_id: userId,
+            content: `配信停止時の一次切り分け手順
 
-## 予算
-- 宿泊: 25,000円
-- 交通: 15,000円
-- 食事・観光: 20,000円
-合計: 約60,000円`,
-          pinned: false,
+## 30分版
+- 配信設定の最終更新時刻を確認
+- 直近24hの配信ログを抽出
+- エラー上位3件を共有`,
+            pinned: true,
+          },
+        ])
+        .select();
+      notesCount = notes?.length || 0;
+
+      // --- note_project_tag_links ---
+      if (notes) {
+        const aTag = tagByName('A社');
+        const bTag = tagByName('B社');
+        const cTag = tagByName('C社');
+
+        const projectTagLinks = [];
+        if (notes[0] && aTag) {
+          projectTagLinks.push({ note_id: notes[0].id, project_tag_id: aTag.id });
+        }
+        if (notes[1] && bTag) {
+          projectTagLinks.push({ note_id: notes[1].id, project_tag_id: bTag.id });
+        }
+        if (notes[2] && cTag) {
+          projectTagLinks.push({ note_id: notes[2].id, project_tag_id: cTag.id });
+        }
+        if (notes[4] && bTag) {
+          projectTagLinks.push({ note_id: notes[4].id, project_tag_id: bTag.id });
+        }
+        if (projectTagLinks.length > 0) {
+          await supabase.from('note_project_tag_links').insert(projectTagLinks);
+        }
+      }
+
+      // --- note_tag_links ---
+      if (notes && noteTags) {
+        const noteTagLinks = [];
+        if (notes[0] && meetingTag) {
+          noteTagLinks.push({ note_id: notes[0].id, tag_id: meetingTag.id });
+        }
+        if (notes[1] && meetingTag) {
+          noteTagLinks.push({ note_id: notes[1].id, tag_id: meetingTag.id });
+        }
+        if (notes[3] && personalTag) {
+          noteTagLinks.push({ note_id: notes[3].id, tag_id: personalTag.id });
+        }
+        if (noteTagLinks.length > 0) {
+          await supabase.from('note_tag_links').insert(noteTagLinks);
+        }
+      }
+
+      // --- archives ---
+      const aTagForArchive = tagByName('A社');
+      await supabase.from('archives').insert([
+        {
+          user_id: userId,
+          source_type: 'todo',
+          source_id: '00000000-0000-0000-0000-000000000001',
+          title: '月次の1on1ミーティング資料を作成',
+          archive_reason: 'completed',
+          archived_at: daysAgoISO(2),
+          project_tag_id: aTagForArchive?.id || null,
+          next_step: 'Notionで資料テンプレートを開く',
         },
         {
-          user_id: internalUserId,
-          content: `副業の確定申告メモ
-
-## 必要書類
-- 源泉徴収票（本業）
-- 支払調書（副業クライアントから）
-- 経費の領収書（PC、書籍、サーバー代など）
-- 青色申告決算書
-
-## 経費として計上できるもの
-- PC周辺機器
-- 技術書・参考書
-- サーバー/ドメイン代
-- 勉強会参加費
-- 交通費（打ち合わせ用）
-
-## 締め切り
-2026年3月15日まで`,
-          pinned: true,
-        },
-        {
-          user_id: internalUserId,
-          content: `筋トレメニュー
-
-## 月・木（上半身）
-- ベンチプレス 10x3
-- ダンベルフライ 12x3
-- ショルダープレス 10x3
-- ラットプルダウン 12x3
-
-## 火・金（下半身）
-- スクワット 10x3
-- レッグプレス 12x3
-- レッグカール 12x3
-- カーフレイズ 15x3
-
-## 目標
-- 3ヶ月でベンチプレス60kg
-- 体脂肪率15%以下`,
-          pinned: false,
+          user_id: userId,
+          source_type: 'todo',
+          source_id: '00000000-0000-0000-0000-000000000002',
+          title: 'ブログ記事のアイデアを考える',
+          archive_reason: 'forgotten',
+          archived_at: daysAgoISO(5),
         },
       ]);
+      archivesCount = 2;
     }
 
-    // プロファイルを挿入（詳細な情報）
-    await supabase.from('user_profiles').insert({
-      user_id: userId,
-      profile_memo: `【基本情報】
-32歳、Webエンジニア、東京在住
-
-【仕事】
-- スタートアップで新規プロダクト開発リーダー
-- フロントエンド: Next.js / React / TypeScript
-- バックエンド: Node.js / PostgreSQL
-- チームメンバー5名のマネジメント
-
-【副業】
-- フリーランスでWeb制作を月2-3件受注
-- LP制作、コーポレートサイト改修など
-
-【性格・作業スタイル】
-- 朝型、午前中に集中作業したい
-- 細かいタスクは後回しにしがち
-- ドキュメント作成が苦手
-- 新しい技術を試すのが好き
-
-【プライベート】
-- 趣味: 料理、読書（技術書・ビジネス書）
-- 週2回ジムに通いたい（なかなか行けてない）
-- 確定申告は毎年ギリギリ`,
-      profile_summary: '朝型のWebエンジニア。新技術好きだがドキュメントは苦手。細かいタスクを後回しにする傾向あり。',
-    });
-
     return NextResponse.json({
-      message: 'デモデータをリセットしました',
+      message: `デモデータをリセットしました（mode: ${mode}）`,
+      mode,
       counts: {
-        tasks: tasks?.length || 0,
+        project_tags: projectTags?.length || 0,
         todos: todos?.length || 0,
-        knowledge: knowledgeItems?.length || 0,
-        tags: tags?.length || 0,
+        daily_focus_v2: dailyFocusCount,
+        raw_memos: 1,
+        notes: notesCount,
+        note_tags: noteTagsCount,
+        archives: archivesCount,
+        user_profiles: 1,
       },
     });
   } catch (error) {

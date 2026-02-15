@@ -280,6 +280,170 @@ export function parseProfileSummaryResponse(
   }
 }
 
+// ==================== Todoスコアリングパーサー ====================
+
+import type { ScoreBreakdown } from '@/types/database';
+
+export interface TodoScoringResponse {
+  priority_score: number;
+  score_breakdown: ScoreBreakdown;
+  next_step: string;
+  reason: string;
+}
+
+/**
+ * 6軸スコアからpriority_scoreを算出
+ */
+export function computePriorityScore(breakdown: ScoreBreakdown): number {
+  const sum = breakdown.due + breakdown.impact + breakdown.urgency
+    + breakdown.ease + breakdown.project_priority + breakdown.independence;
+  return Math.round(sum / 6);
+}
+
+/**
+ * score_breakdownオブジェクトをバリデーション
+ */
+function validateScoreBreakdown(obj: Record<string, unknown>, response: string): ScoreBreakdown {
+  const keys: (keyof ScoreBreakdown)[] = ['due', 'impact', 'urgency', 'ease', 'project_priority', 'independence'];
+  const result: Record<string, number> = {};
+
+  for (const key of keys) {
+    const val = Number(obj[key]);
+    if (isNaN(val) || val < 0 || val > 100) {
+      throw new AIParseError(`score_breakdown.${key}が不正です: ${obj[key]}`, response);
+    }
+    result[key] = Math.round(val);
+  }
+
+  return result as unknown as ScoreBreakdown;
+}
+
+/**
+ * Todoスコアリングレスポンスをパース（6軸対応）
+ */
+export function parseTodoScoringResponse(
+  response: string
+): TodoScoringResponse {
+  try {
+    const jsonStr = extractJsonFromResponse(response);
+    const parsed = JSON.parse(jsonStr);
+
+    // 6軸レスポンス形式（新形式）
+    if (parsed.score_breakdown && typeof parsed.score_breakdown === 'object') {
+      const breakdown = validateScoreBreakdown(parsed.score_breakdown, response);
+      const priorityScore = computePriorityScore(breakdown);
+
+      return {
+        priority_score: priorityScore,
+        score_breakdown: breakdown,
+        next_step: String(parsed.next_step || '').trim(),
+        reason: String(parsed.reason || '').trim(),
+      };
+    }
+
+    // 旧形式（priority_score直接指定）へのフォールバック
+    const priorityScore = Number(parsed.priority_score);
+    if (isNaN(priorityScore) || priorityScore < 1 || priorityScore > 100) {
+      throw new AIParseError(
+        `priority_scoreが不正です: ${parsed.priority_score}`,
+        response
+      );
+    }
+
+    if (!parsed.next_step || typeof parsed.next_step !== 'string') {
+      throw new AIParseError('next_stepが不正です', response);
+    }
+
+    // 旧形式の場合、priority_scoreを均等に6軸に分配
+    const evenScore = Math.round(priorityScore);
+    const breakdown: ScoreBreakdown = {
+      due: evenScore,
+      impact: evenScore,
+      urgency: evenScore,
+      ease: evenScore,
+      project_priority: evenScore,
+      independence: evenScore,
+    };
+
+    return {
+      priority_score: Math.round(priorityScore),
+      score_breakdown: breakdown,
+      next_step: parsed.next_step.trim(),
+      reason: String(parsed.reason || '').trim(),
+    };
+  } catch (error) {
+    if (error instanceof AIParseError) throw error;
+    throw new AIParseError(
+      'Todoスコアリングレスポンスのパースに失敗しました',
+      response,
+      error instanceof Error ? error : undefined
+    );
+  }
+}
+
+// ==================== バッチTodoスコアリングパーサー ====================
+
+export interface BatchTodoScoringItem {
+  id: string;
+  score_breakdown: ScoreBreakdown;
+  priority_score: number;
+  reason: string;
+}
+
+export interface BatchTodoScoringResponse {
+  scores: BatchTodoScoringItem[];
+}
+
+/**
+ * バッチTodoスコアリングレスポンスをパース
+ */
+export function parseBatchTodoScoringResponse(
+  response: string
+): BatchTodoScoringResponse {
+  try {
+    const jsonStr = extractJsonFromResponse(response);
+    const parsed = JSON.parse(jsonStr);
+
+    if (!parsed.scores || !Array.isArray(parsed.scores)) {
+      throw new AIParseError('scoresフィールドが見つからないか配列ではありません', response);
+    }
+
+    const scores: BatchTodoScoringItem[] = parsed.scores.map(
+      (s: Record<string, unknown>) => {
+        if (!s.id || typeof s.id !== 'string') {
+          throw new AIParseError('idが不正です', response);
+        }
+
+        if (!s.score_breakdown || typeof s.score_breakdown !== 'object') {
+          throw new AIParseError(`score_breakdownが不正です (id: ${s.id})`, response);
+        }
+
+        const breakdown = validateScoreBreakdown(
+          s.score_breakdown as Record<string, unknown>,
+          response
+        );
+        const priorityScore = computePriorityScore(breakdown);
+
+        return {
+          id: s.id as string,
+          score_breakdown: breakdown,
+          priority_score: priorityScore,
+          reason: String(s.reason || '').trim(),
+        };
+      }
+    );
+
+    return { scores };
+  } catch (error) {
+    if (error instanceof AIParseError) throw error;
+    throw new AIParseError(
+      'バッチTodoスコアリングレスポンスのパースに失敗しました',
+      response,
+      error instanceof Error ? error : undefined
+    );
+  }
+}
+
 // ==================== 汎用パーサー ====================
 
 /**

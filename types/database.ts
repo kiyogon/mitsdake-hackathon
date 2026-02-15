@@ -305,7 +305,8 @@ export type Database = {
           created_at: string
           id: string
           profile_memo: string
-          profile_summary: string
+          ai_organized_profile: string
+          scoring_prompt: string
           updated_at: string
           user_id: string
         }
@@ -313,7 +314,8 @@ export type Database = {
           created_at?: string
           id?: string
           profile_memo?: string
-          profile_summary?: string
+          ai_organized_profile?: string
+          scoring_prompt?: string
           updated_at?: string
           user_id: string
         }
@@ -321,7 +323,8 @@ export type Database = {
           created_at?: string
           id?: string
           profile_memo?: string
-          profile_summary?: string
+          ai_organized_profile?: string
+          scoring_prompt?: string
           updated_at?: string
           user_id?: string
         }
@@ -371,13 +374,18 @@ export type Database = {
           title: string
           status: string
           due_date: string | null
+          estimate_min: number | null
           next_step: string | null
-          elapsed_seconds: number
+          priority_score: number | null
+          score_breakdown: Json
           created_at: string
           updated_at: string
           last_action_at: string
+          completed_at: string | null
+          deleted_at: string | null
           project_tag_id: string | null
           reason: string | null
+          elapsed_seconds: number
         }
         Insert: {
           id?: string
@@ -385,13 +393,18 @@ export type Database = {
           title: string
           status?: string
           due_date?: string | null
+          estimate_min?: number | null
           next_step?: string | null
-          elapsed_seconds?: number
+          priority_score?: number | null
+          score_breakdown?: Json
           created_at?: string
           updated_at?: string
           last_action_at?: string
+          completed_at?: string | null
+          deleted_at?: string | null
           project_tag_id?: string | null
           reason?: string | null
+          elapsed_seconds?: number
         }
         Update: {
           id?: string
@@ -399,13 +412,18 @@ export type Database = {
           title?: string
           status?: string
           due_date?: string | null
+          estimate_min?: number | null
           next_step?: string | null
-          elapsed_seconds?: number
+          priority_score?: number | null
+          score_breakdown?: Json
           created_at?: string
           updated_at?: string
           last_action_at?: string
+          completed_at?: string | null
+          deleted_at?: string | null
           project_tag_id?: string | null
           reason?: string | null
+          elapsed_seconds?: number
         }
         Relationships: []
       }
@@ -415,6 +433,7 @@ export type Database = {
           user_id: string
           date: string
           todo_ids: string[]
+          completed_count: number
           created_at: string
           updated_at: string
         }
@@ -422,7 +441,8 @@ export type Database = {
           id?: string
           user_id: string
           date: string
-          todo_ids?: string[]
+          todo_ids: string[]
+          completed_count?: number
           created_at?: string
           updated_at?: string
         }
@@ -431,6 +451,7 @@ export type Database = {
           user_id?: string
           date?: string
           todo_ids?: string[]
+          completed_count?: number
           created_at?: string
           updated_at?: string
         }
@@ -505,6 +526,60 @@ export type Database = {
         }
         Relationships: []
       }
+      note_tags: {
+        Row: {
+          id: string
+          user_id: string
+          name: string
+          color: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          name: string
+          color?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          name?: string
+          color?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      note_tag_links: {
+        Row: {
+          note_id: string
+          tag_id: string
+        }
+        Insert: {
+          note_id: string
+          tag_id: string
+        }
+        Update: {
+          note_id?: string
+          tag_id?: string
+        }
+        Relationships: []
+      }
+      note_project_tag_links: {
+        Row: {
+          note_id: string
+          project_tag_id: string
+        }
+        Insert: {
+          note_id: string
+          project_tag_id: string
+        }
+        Update: {
+          note_id?: string
+          project_tag_id?: string
+        }
+        Relationships: []
+      }
       raw_memos: {
         Row: {
           id: string
@@ -530,12 +605,11 @@ export type Database = {
         Row: {
           id: string
           user_id: string
-          todo_id: string
+          source_type: string
+          source_id: string
           title: string
-          status: string
+          archive_reason: string
           archived_at: string
-          archive_reason: string | null
-          previous_status: string | null
           project_tag_id: string | null
           next_step: string | null
           due_date: string | null
@@ -544,12 +618,11 @@ export type Database = {
         Insert: {
           id?: string
           user_id: string
-          todo_id: string
+          source_type: string
+          source_id: string
           title: string
-          status?: string
+          archive_reason: string
           archived_at?: string
-          archive_reason?: string | null
-          previous_status?: string | null
           project_tag_id?: string | null
           next_step?: string | null
           due_date?: string | null
@@ -558,12 +631,11 @@ export type Database = {
         Update: {
           id?: string
           user_id?: string
-          todo_id?: string
+          source_type?: string
+          source_id?: string
           title?: string
-          status?: string
+          archive_reason?: string
           archived_at?: string
-          archive_reason?: string | null
-          previous_status?: string | null
           project_tag_id?: string | null
           next_step?: string | null
           due_date?: string | null
@@ -594,6 +666,39 @@ export type Database = {
           name?: string
           color?: string
           sort_order?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
+      operation_logs: {
+        Row: {
+          id: string
+          operation_id: string
+          user_id: string
+          endpoint: string
+          method: string
+          status_code: number
+          response_body: Json | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          operation_id: string
+          user_id: string
+          endpoint: string
+          method: string
+          status_code: number
+          response_body?: Json | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          operation_id?: string
+          user_id?: string
+          endpoint?: string
+          method?: string
+          status_code?: number
+          response_body?: Json | null
           created_at?: string
         }
         Relationships: []
@@ -673,59 +778,89 @@ export interface CompletedNextStep {
 // Phase 2: New Types (todos, notes, archives)
 // ============================================
 
-// Todo (新コンセプト: やるかも)
+// Score Breakdown (6-axis scoring)
+export interface ScoreBreakdown {
+  [key: string]: number  // Json互換インデックスシグネチャ
+  due: number
+  impact: number
+  urgency: number
+  ease: number
+  project_priority: number
+  independence: number
+}
+
+export const DEFAULT_SCORE_BREAKDOWN: ScoreBreakdown = {
+  due: 0,
+  impact: 0,
+  urgency: 0,
+  ease: 0,
+  project_priority: 0,
+  independence: 0,
+}
+
+// Todo (やるかも)
+export type TodoStatus = 'active' | 'waiting' | 'completed' | 'deleted'
+
 export interface Todo {
   id: string
   user_id: string
   title: string
-  status: 'active' | 'waiting' | 'completed' | 'deleted'
+  status: TodoStatus
   due_date: string | null
   estimate_min: number | null
   next_step: string | null
-  elapsed_seconds: number // Phase 3追加: 累計経過時間（秒）
+  priority_score: number | null
+  score_breakdown: ScoreBreakdown
   created_at: string
   updated_at: string
   last_action_at: string
   completed_at: string | null
   deleted_at: string | null
-  // Phase 5追加
   project_tag_id: string | null
-  reason: string | null // 根拠1行
+  reason: string | null
+  elapsed_seconds: number
 }
 
 export interface TodoInsert {
   id?: string
   user_id: string
   title: string
-  status?: 'active' | 'completed' | 'deleted'
+  status?: TodoStatus
   due_date?: string | null
   estimate_min?: number | null
   next_step?: string | null
+  priority_score?: number | null
+  score_breakdown?: ScoreBreakdown
+  project_tag_id?: string | null
 }
 
 export interface TodoUpdate {
   title?: string
-  status?: 'active' | 'completed' | 'deleted'
+  status?: TodoStatus
   due_date?: string | null
   estimate_min?: number | null
   next_step?: string | null
+  priority_score?: number | null
+  score_breakdown?: ScoreBreakdown
   last_action_at?: string
   completed_at?: string | null
   deleted_at?: string | null
+  project_tag_id?: string | null
+  reason?: string | null
 }
 
-// DailyFocusV2 (新コンセプト: 3つだけ)
+// DailyFocusV2 (3つだけ)
 export interface DailyFocusV2 {
   id: string
   user_id: string
-  focus_date: string
+  date: string
   todo_ids: string[]
   completed_count: number
   created_at: string
   updated_at: string
 }
 
-// Note (新コンセプト: ノート)
+// Note (ノート)
 export interface Note {
   id: string
   user_id: string
@@ -733,6 +868,9 @@ export interface Note {
   pinned: boolean
   created_at: string
   updated_at: string
+  // Joined fields (populated by API)
+  project_tag_ids?: string[]
+  tag_ids?: string[]
 }
 
 export interface NoteInsert {
@@ -740,11 +878,42 @@ export interface NoteInsert {
   user_id: string
   content: string
   pinned?: boolean
+  project_tag_ids?: string[]
+  tag_ids?: string[]
 }
 
 export interface NoteUpdate {
   content?: string
   pinned?: boolean
+  project_tag_ids?: string[]
+  tag_ids?: string[]
+}
+
+// NoteTag (ノート専用タグ)
+export interface NoteTag {
+  id: string
+  user_id: string
+  name: string
+  color: string
+  created_at: string
+}
+
+export interface NoteTagInsert {
+  id?: string
+  user_id: string
+  name: string
+  color?: string
+}
+
+export interface NoteTagUpdate {
+  name?: string
+  color?: string
+}
+
+// NoteTagLink (ノートとタグの紐付け)
+export interface NoteTagLink {
+  note_id: string
+  tag_id: string
 }
 
 // RawMemo (新コンセプト: 雑メモ)
@@ -755,21 +924,35 @@ export interface RawMemo {
   updated_at: string
 }
 
-// Archive (新コンセプト: アーカイブ)
+// Archive (アーカイブ)
+export type ArchiveSourceType = 'todo' | 'note' | 'candidate'
+export type ArchiveReason = 'completed' | 'forgotten'
+
 export interface Archive {
   id: string
   user_id: string
-  todo_id: string
+  source_type: ArchiveSourceType
+  source_id: string
   title: string
-  status: 'completed' | 'deleted' | 'auto_archived'
+  archive_reason: ArchiveReason
   archived_at: string
-  // Phase 5追加
-  archive_reason: 'completed' | 'forgotten' | null
-  previous_status: 'active' | 'waiting' | 'someday' | null
   project_tag_id: string | null
   next_step: string | null
   due_date: string | null
   estimate_min: number | null
+}
+
+export interface ArchiveInsert {
+  id?: string
+  user_id: string
+  source_type: ArchiveSourceType
+  source_id: string
+  title: string
+  archive_reason: ArchiveReason
+  project_tag_id?: string | null
+  next_step?: string | null
+  due_date?: string | null
+  estimate_min?: number | null
 }
 
 // SortingCandidateV2 (新コンセプト: 整理候補)
@@ -803,8 +986,28 @@ export interface ApplyCandidateResponse {
   }
 }
 
+// NoteProjectTagLink (ノート案件タグリンク)
+export interface NoteProjectTagLink {
+  note_id: string
+  project_tag_id: string
+}
+
 // UserProfile
-export type UserProfile = Tables<"user_profiles">
+export interface UserProfile {
+  id: string
+  user_id: string
+  profile_memo: string
+  ai_organized_profile: string
+  scoring_prompt: string
+  created_at: string
+  updated_at: string
+}
+
+export interface UserProfileUpdate {
+  profile_memo?: string
+  ai_organized_profile?: string
+  scoring_prompt?: string
+}
 
 // ============================================
 // Phase 5: New Types (project_tags, google_calendars)

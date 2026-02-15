@@ -9,48 +9,41 @@ import { organizeProfileWithAI } from '@/lib/ai/gemini-v2';
 export async function POST(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const authUserId = auth.userId;
+  const userId = auth.userId;
 
   try {
-    // auth.users.id → users.google_account_id で紐付け
-    const { data: userRecord } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('google_account_id', authUserId)
-      .single();
+    const body = await request.json().catch(() => ({}));
+    const fromBody = typeof body?.profile_memo === 'string' ? body.profile_memo.trim() : '';
+    let profileMemo = fromBody;
 
-    if (!userRecord) {
-      return NextResponse.json(
-        { success: false, error: { code: 'USER_NOT_FOUND', message: 'ユーザーが見つかりません' } },
-        { status: 404 }
-      );
+    if (!profileMemo) {
+      const { data: profile, error: fetchError } = await supabaseAdmin
+        .from('user_profiles')
+        .select('profile_memo')
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (fetchError) throw fetchError;
+      profileMemo = profile?.profile_memo?.trim() || '';
     }
 
-    const userId = userRecord.id;
-
-    const { data: profile, error: fetchError } = await supabaseAdmin
-      .from('user_profiles')
-      .select('profile_memo')
-      .eq('user_id', userId)
-      .single();
-
-    if (fetchError || !profile?.profile_memo) {
+    if (!profileMemo) {
       return NextResponse.json(
         { success: false, error: { code: 'NO_PROFILE', message: 'プロフィールメモが未設定です' } },
         { status: 400 }
       );
     }
 
-    // 【AI】整理実行
-    const aiOrganizedProfile = await organizeProfileWithAI(profile.profile_memo);
+    const aiOrganizedProfile = await organizeProfileWithAI(profileMemo);
 
     const { error: updateError } = await supabaseAdmin
       .from('user_profiles')
-      .update({
-        profile_summary: aiOrganizedProfile,
+      .upsert({
+        user_id: userId,
+        profile_memo: profileMemo,
+        ai_organized_profile: aiOrganizedProfile,
         updated_at: new Date().toISOString(),
-      })
-      .eq('user_id', userId);
+      }, { onConflict: 'user_id' });
 
     if (updateError) throw updateError;
 

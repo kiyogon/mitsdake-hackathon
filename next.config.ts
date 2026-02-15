@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Cloud Run向け: standalone出力で実行に必要なファイルのみを生成
+  output: "standalone",
+
+  // 開発モードのインジケーター（左下のNマーク）を非表示
+  devIndicators: false,
+
   // gzip圧縮を有効化（デフォルトtrue、明示的に設定）
   compress: true,
 

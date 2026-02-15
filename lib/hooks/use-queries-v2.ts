@@ -1,18 +1,19 @@
 /**
  * Phase 12.5: React Query hooks for v2 APIs
+ * Phase 36: API統一方針 - types/api-responses.tsから型をインポート
+ * Phase 40: タイミング定数統一
  */
 
-import { useCallback } from 'react';
+import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import type { Todo, TodoInsert, TodoUpdate, DailyFocusV2, Note, NoteInsert, NoteUpdate, RawMemo, Archive, ProjectTag, ProjectTagInsert, ProjectTagUpdate, GoogleCalendar, GoogleCalendarInsert, GoogleCalendarUpdate } from '@/types/database';
-
-// ==================== API Response Types ====================
-
-interface ApiResponse<T> {
-  success: boolean;
-  data?: T;
-  error?: { code: string; message: string };
-}
+import { DEFAULT_STALE_TIME_MS } from '@/lib/constants/timing';
+import type { Todo, TodoInsert, TodoUpdate, DailyFocusV2, Note, NoteInsert, NoteUpdate, RawMemo, Archive, ProjectTag, ProjectTagInsert, ProjectTagUpdate, GoogleCalendar, GoogleCalendarInsert, GoogleCalendarUpdate, NoteTag, NoteTagInsert, NoteTagUpdate } from '@/types/database';
+import type {
+  ApiResponse,
+  V1CalendarResponse,
+  V1KnowledgeItem,
+  V1Tag,
+} from '@/types/api-responses';
 
 // ==================== Fetch helpers ====================
 
@@ -42,6 +43,7 @@ export const queryKeys = {
   memo: ['memo'] as const,
   archives: ['archives'] as const,
   projectTags: ['projectTags'] as const,
+  noteTags: ['noteTags'] as const,
   googleCalendars: ['googleCalendars'] as const,
 };
 
@@ -136,20 +138,6 @@ export function useDailyFocus() {
   });
 }
 
-export function useRegenerateDailyFocus() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () =>
-      fetchApi<{ daily_focus: DailyFocusV2; todos: Todo[] }>('/api/v2/daily-focus/regenerate', {
-        method: 'POST',
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.dailyFocus });
-      queryClient.invalidateQueries({ queryKey: queryKeys.todos });
-    },
-  });
-}
-
 // ==================== Notes ====================
 
 export function useNotes() {
@@ -221,7 +209,7 @@ export function useDeleteNote() {
 
 // ==================== Memo ====================
 
-export function useMemo() {
+export function useRawMemo() {
   return useQuery({
     queryKey: queryKeys.memo,
     queryFn: async () => {
@@ -257,6 +245,51 @@ export function useSortMemo() {
       queryClient.invalidateQueries({ queryKey: queryKeys.memo });
       queryClient.invalidateQueries({ queryKey: queryKeys.todos });
       queryClient.invalidateQueries({ queryKey: queryKeys.notes });
+    },
+  });
+}
+
+// ==================== Profile ====================
+
+export const profileQueryKey = ['profile'] as const;
+
+export function useProfile() {
+  return useQuery({
+    queryKey: profileQueryKey,
+    queryFn: async () => {
+      const result = await fetchApi<{
+        profile_memo: string;
+        ai_organized_profile: string;
+        scoring_prompt: string;
+        updated_at: string | null;
+      }>('/api/v2/profile');
+      return result;
+    },
+  });
+}
+
+export function useUpdateProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { profile_memo?: string; scoring_prompt?: string }) =>
+      fetchApi<void>('/api/v2/profile', {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: profileQueryKey });
+    },
+  });
+}
+
+// ==================== Stale Todos ====================
+
+export function useStaleTodos() {
+  return useQuery({
+    queryKey: ['todos', 'stale'] as const,
+    queryFn: async () => {
+      const result = await fetchApi<{ todos: Todo[] }>('/api/v2/todos?status=active&stale_only=true');
+      return result.todos;
     },
   });
 }
@@ -349,6 +382,7 @@ export function useCreateGoogleCalendar() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.googleCalendars });
+      queryClient.invalidateQueries({ queryKey: ['calendarEvents'] });
     },
   });
 }
@@ -376,185 +410,118 @@ export function useDeleteGoogleCalendar() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.googleCalendars });
+      queryClient.invalidateQueries({ queryKey: ['calendarEvents'] });
     },
   });
 }
 
-// ==================== V1 API Hooks (for main page) ====================
-// These hooks use v1 APIs with staleTime for caching
+// ==================== Note Tags ====================
 
-export const v1QueryKeys = {
-  dailyFocus: ['v1', 'dailyFocus'] as const,
-  calendarEvents: ['v1', 'calendarEvents'] as const,
-  memo: ['v1', 'memo'] as const,
-  activeTasks: ['v1', 'tasks', 'active'] as const,
-  waitingTasks: ['v1', 'tasks', 'waiting'] as const,
-};
-
-// Default stale time: 30 seconds (cache is fresh for 30s)
-const DEFAULT_STALE_TIME = 30 * 1000;
-
-interface V1DailyFocusResponse {
-  daily_focus: {
-    id: string;
-    user_id: string;
-    date: string;
-    task_id_1: string | null;
-    task_id_2: string | null;
-    task_id_3: string | null;
-    todo_ids?: string[];
-    created_at: string;
-    updated_at: string;
-  } | null;
-  tasks: Array<{
-    id: string;
-    user_id: string;
-    title: string;
-    status: string;
-    next_step: string | null;
-    due_type: string;
-    due_at: string | null;
-    estimate_min: number | null;
-    created_at: string;
-    updated_at: string;
-    completed_at: string | null;
-    category: string;
-    completed_next_steps: string[] | null;
-    completion_criteria: string | null;
-    last_touched_at: string | null;
-    priority_score: number | null;
-  }>;
-}
-
-export function useV1DailyFocus() {
+export function useNoteTags() {
   return useQuery({
-    queryKey: v1QueryKeys.dailyFocus,
-    queryFn: async (): Promise<V1DailyFocusResponse> => {
-      const res = await fetch('/api/daily-focus');
-      if (!res.ok) throw new Error('Failed to fetch daily focus');
-      return res.json();
+    queryKey: queryKeys.noteTags,
+    queryFn: async () => {
+      const result = await fetchApi<{ note_tags: NoteTag[] }>('/api/v2/note-tags');
+      return result.note_tags;
     },
-    staleTime: DEFAULT_STALE_TIME,
   });
 }
 
-interface CalendarEvent {
-  id: string;
-  summary: string;
-  start: string;
-  end: string;
-  isAllDay: boolean;
+export function useCreateNoteTag() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: Omit<NoteTagInsert, 'user_id'>) =>
+      fetchApi<{ note_tag: NoteTag }>('/api/v2/note-tags', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.noteTags });
+    },
+  });
 }
 
-interface V1CalendarResponse {
-  events: CalendarEvent[];
-  source: 'google' | 'mock';
+export function useUpdateNoteTag() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: NoteTagUpdate }) =>
+      fetchApi<{ note_tag: NoteTag }>(`/api/v2/note-tags/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.noteTags });
+    },
+  });
 }
 
-export function useV1CalendarEvents() {
+export function useDeleteNoteTag() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      fetchApi<{ deleted: boolean }>(`/api/v2/note-tags/${id}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.noteTags });
+      queryClient.invalidateQueries({ queryKey: queryKeys.notes });
+    },
+  });
+}
+
+// ==================== Waiting Todos ====================
+
+export function useWaitingTodos() {
   return useQuery({
-    queryKey: v1QueryKeys.calendarEvents,
+    queryKey: ['todos', 'waiting'] as const,
+    queryFn: async () => {
+      const result = await fetchApi<{ waiting_todos: Todo[] }>('/api/v2/todos/waiting');
+      return result.waiting_todos;
+    },
+  });
+}
+
+
+// ==================== Calendar Events ====================
+
+export function useCalendarEvents() {
+  const { data: calendars } = useGoogleCalendars();
+
+  // 登録済みカレンダーのcalendar_idリスト（enabled=trueのみ）
+  const enabledCalendarIds = (calendars || [])
+    .filter((c) => c.enabled)
+    .map((c) => c.calendar_id);
+
+  // カレンダーが登録済みだが全て無効の場合はイベント取得しない
+  const hasRegisteredCalendars = (calendars || []).length > 0;
+  const hasEnabledCalendars = enabledCalendarIds.length > 0;
+
+  return useQuery({
+    queryKey: ['calendarEvents', enabledCalendarIds] as const,
     queryFn: async (): Promise<V1CalendarResponse> => {
-      const res = await fetch('/api/calendar/events');
+      // 登録済みカレンダーがあるが有効なものがない場合、空を返す
+      if (hasRegisteredCalendars && !hasEnabledCalendars) {
+        return { events: [], source: "google" };
+      }
+      const params = new URLSearchParams();
+      if (hasEnabledCalendars) {
+        params.set('calendars', enabledCalendarIds.join(','));
+      }
+      const url = `/api/calendar/events${params.toString() ? `?${params}` : ''}`;
+      const res = await fetch(url);
       if (!res.ok) throw new Error('Failed to fetch calendar events');
       return res.json();
     },
-    staleTime: DEFAULT_STALE_TIME,
+    staleTime: DEFAULT_STALE_TIME_MS,
   });
 }
 
-interface V1MemoResponse {
-  unsorted: string;
-}
+// ==================== Knowledge (v1 API - no v2 equivalent) ====================
 
-export function useV1Memo() {
+export function useKnowledge(stageFilter?: string) {
   return useQuery({
-    queryKey: v1QueryKeys.memo,
-    queryFn: async (): Promise<V1MemoResponse> => {
-      const res = await fetch('/api/memo');
-      if (!res.ok) throw new Error('Failed to fetch memo');
-      return res.json();
-    },
-    staleTime: DEFAULT_STALE_TIME,
-  });
-}
-
-interface V1TasksResponse {
-  tasks: Array<{
-    id: string;
-    title: string;
-    status: string;
-    due_date: string | null;
-    next_step: string | null;
-    created_at: string;
-    updated_at?: string;
-    last_action_at?: string;
-  }>;
-}
-
-export function useV1ActiveTasks() {
-  return useQuery({
-    queryKey: v1QueryKeys.activeTasks,
-    queryFn: async (): Promise<V1TasksResponse> => {
-      const res = await fetch('/api/tasks?status=active');
-      if (!res.ok) throw new Error('Failed to fetch active tasks');
-      return res.json();
-    },
-    staleTime: DEFAULT_STALE_TIME,
-  });
-}
-
-export function useV1WaitingTasks() {
-  return useQuery({
-    queryKey: v1QueryKeys.waitingTasks,
-    queryFn: async (): Promise<V1TasksResponse> => {
-      const res = await fetch('/api/tasks?status=waiting');
-      if (!res.ok) throw new Error('Failed to fetch waiting tasks');
-      return res.json();
-    },
-    staleTime: DEFAULT_STALE_TIME,
-  });
-}
-
-// Invalidate all v1 queries
-export function useInvalidateV1Queries() {
-  const queryClient = useQueryClient();
-  return useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ['v1'] });
-  }, [queryClient]);
-}
-
-// All tasks (active, waiting, someday) for tasks page
-export function useV1AllTasks() {
-  return useQuery({
-    queryKey: ['v1', 'tasks', 'all'],
-    queryFn: async (): Promise<V1TasksResponse> => {
-      const res = await fetch('/api/tasks?status=active,waiting,someday');
-      if (!res.ok) throw new Error('Failed to fetch all tasks');
-      return res.json();
-    },
-    staleTime: DEFAULT_STALE_TIME,
-  });
-}
-
-// Knowledge items
-interface KnowledgeItem {
-  id: string;
-  user_id?: string;
-  title: string;
-  url?: string | null;
-  content?: string | null;
-  stage: 'trial' | 'proved';
-  pinned?: boolean;
-  tags: Array<{ id: string; name: string }>;
-  created_at: string;
-  updated_at?: string;
-}
-
-export function useV1Knowledge(stageFilter?: string) {
-  return useQuery({
-    queryKey: ['v1', 'knowledge', stageFilter || 'all'],
-    queryFn: async (): Promise<KnowledgeItem[]> => {
+    queryKey: ['knowledge', stageFilter || 'all'] as const,
+    queryFn: async (): Promise<V1KnowledgeItem[]> => {
       const params = new URLSearchParams();
       if (stageFilter && stageFilter !== 'all') {
         params.set('stage', stageFilter);
@@ -563,50 +530,66 @@ export function useV1Knowledge(stageFilter?: string) {
       if (!res.ok) throw new Error('Failed to fetch knowledge');
       return res.json();
     },
-    staleTime: DEFAULT_STALE_TIME,
+    staleTime: DEFAULT_STALE_TIME_MS,
   });
 }
 
-// Tags
-interface Tag {
-  id: string;
-  name: string;
-}
-
-export function useV1Tags() {
+export function useTags() {
   return useQuery({
-    queryKey: ['v1', 'tags'],
-    queryFn: async (): Promise<Tag[]> => {
+    queryKey: ['tags'] as const,
+    queryFn: async (): Promise<V1Tag[]> => {
       const res = await fetch('/api/tags');
       if (!res.ok) throw new Error('Failed to fetch tags');
       return res.json();
     },
-    staleTime: DEFAULT_STALE_TIME,
+    staleTime: DEFAULT_STALE_TIME_MS,
   });
 }
 
-// Notes (v1 API)
-interface V1Note {
-  id: string;
-  user_id: string;
-  content: string;
-  pinned: boolean;
-  created_at: string;
-  updated_at: string;
-}
+// ==================== Query Invalidation Helpers ====================
 
-interface V1NotesResponse {
-  notes: V1Note[];
-}
+/**
+ * 精密なクエリ無効化フック
+ * v2キーのみ使用
+ */
+export function useInvalidateQueries() {
+  const queryClient = useQueryClient();
 
-export function useV1Notes() {
-  return useQuery({
-    queryKey: ['v1', 'notes'],
-    queryFn: async (): Promise<V1NotesResponse> => {
-      const res = await fetch('/api/notes');
-      if (!res.ok) throw new Error('Failed to fetch notes');
-      return res.json();
+  return useMemo(() => ({
+    dailyFocus: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.dailyFocus });
+      queryClient.invalidateQueries({ queryKey: queryKeys.todos });
     },
-    staleTime: DEFAULT_STALE_TIME,
-  });
+    activeTasks: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.todos });
+    },
+    waitingTasks: () => {
+      queryClient.invalidateQueries({ queryKey: ['todos', 'waiting'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.todos });
+    },
+    allTasks: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.todos });
+      queryClient.invalidateQueries({ queryKey: ['todos', 'waiting'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.dailyFocus });
+      queryClient.invalidateQueries({ queryKey: queryKeys.archives });
+    },
+    memo: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.memo });
+    },
+    notes: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.notes });
+    },
+    calendar: () => {
+      queryClient.invalidateQueries({ queryKey: ['calendarEvents'] });
+    },
+    all: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.todos });
+      queryClient.invalidateQueries({ queryKey: ['todos', 'waiting'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.dailyFocus });
+      queryClient.invalidateQueries({ queryKey: queryKeys.notes });
+      queryClient.invalidateQueries({ queryKey: queryKeys.memo });
+      queryClient.invalidateQueries({ queryKey: queryKeys.archives });
+      queryClient.invalidateQueries({ queryKey: ['calendarEvents'] });
+    },
+  }), [queryClient]);
 }

@@ -10,25 +10,10 @@ export async function GET(
 ) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const authUserId = auth.userId;
+  const userId = auth.userId;
 
   try {
     const { id } = await params;
-
-    const { data: userRecord } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('google_account_id', authUserId)
-      .single();
-
-    if (!userRecord) {
-      return NextResponse.json(
-        { success: false, error: { code: 'USER_NOT_FOUND', message: 'ユーザーが見つかりません' } },
-        { status: 404 }
-      );
-    }
-
-    const userId = userRecord.id;
 
     const { data: archive, error } = await supabaseAdmin
       .from('archives')
@@ -60,8 +45,10 @@ export async function GET(
 
 /**
  * POST: アーカイブから復元
- * - previous_status が active/waiting/someday → その状態へ戻す
- * - それ以外 → 雑メモへ戻す
+ * source_type に基づいて復元先を決定:
+ * - todo → todosテーブルに復元（status=active）
+ * - note → notesテーブルに復元
+ * - candidate → 雑メモに戻す
  */
 export async function POST(
   request: NextRequest,
@@ -69,25 +56,10 @@ export async function POST(
 ) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const authUserId = auth.userId;
+  const userId = auth.userId;
 
   try {
     const { id } = await params;
-
-    const { data: userRecord } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('google_account_id', authUserId)
-      .single();
-
-    if (!userRecord) {
-      return NextResponse.json(
-        { success: false, error: { code: 'USER_NOT_FOUND', message: 'ユーザーが見つかりません' } },
-        { status: 404 }
-      );
-    }
-
-    const userId = userRecord.id;
 
     // アーカイブを取得
     const { data: archive, error: fetchError } = await supabaseAdmin
@@ -104,17 +76,14 @@ export async function POST(
       );
     }
 
-    const previousStatus = archive.previous_status as 'active' | 'waiting' | 'someday' | null;
-
-    // previous_status が有効な場合は todo として復元
-    if (previousStatus && ['active', 'waiting', 'someday'].includes(previousStatus)) {
-      // todosテーブルに復元
+    if (archive.source_type === 'todo') {
+      // todosテーブルに復元（activeとして）
       const { data: restoredTodo, error: insertError } = await supabaseAdmin
         .from('todos')
         .insert({
           user_id: userId,
           title: archive.title,
-          status: previousStatus === 'someday' ? 'active' : previousStatus, // somedayはactiveとして扱う
+          status: 'active',
           next_step: archive.next_step,
           due_date: archive.due_date,
           estimate_min: archive.estimate_min,
@@ -126,32 +95,42 @@ export async function POST(
       if (insertError) throw insertError;
 
       // アーカイブを削除
-      const { error: deleteError } = await supabaseAdmin
-        .from('archives')
-        .delete()
-        .eq('id', id);
-
-      if (deleteError) throw deleteError;
+      await supabaseAdmin.from('archives').delete().eq('id', id);
 
       return NextResponse.json({
         success: true,
-        data: {
-          restored_to: 'todo',
-          todo: restoredTodo
-        },
+        data: { restored_to: 'todo', todo: restoredTodo },
         meta: { timestamp: new Date().toISOString() }
       });
+
+    } else if (archive.source_type === 'note') {
+      // notesテーブルに復元
+      const { data: restoredNote, error: insertError } = await supabaseAdmin
+        .from('notes')
+        .insert({
+          user_id: userId,
+          content: archive.title,
+        })
+        .select()
+        .single();
+
+      if (insertError) throw insertError;
+
+      await supabaseAdmin.from('archives').delete().eq('id', id);
+
+      return NextResponse.json({
+        success: true,
+        data: { restored_to: 'note', note: restoredNote },
+        meta: { timestamp: new Date().toISOString() }
+      });
+
     } else {
-      // previous_status がない場合は雑メモに戻す
-      const { data: rawMemo, error: memoFetchError } = await supabaseAdmin
+      // candidate → 雑メモに戻す
+      const { data: rawMemo } = await supabaseAdmin
         .from('raw_memos')
         .select('*')
         .eq('user_id', userId)
         .single();
-
-      if (memoFetchError && memoFetchError.code !== 'PGRST116') {
-        throw memoFetchError;
-      }
 
       const currentContent = rawMemo?.content || '';
       const newContent = currentContent
@@ -159,37 +138,21 @@ export async function POST(
         : archive.title;
 
       if (rawMemo) {
-        const { error: updateError } = await supabaseAdmin
+        await supabaseAdmin
           .from('raw_memos')
           .update({ content: newContent })
           .eq('user_id', userId);
-
-        if (updateError) throw updateError;
       } else {
-        const { error: insertMemoError } = await supabaseAdmin
+        await supabaseAdmin
           .from('raw_memos')
-          .insert({
-            user_id: userId,
-            content: archive.title,
-          });
-
-        if (insertMemoError) throw insertMemoError;
+          .insert({ user_id: userId, content: archive.title });
       }
 
-      // アーカイブを削除
-      const { error: deleteError } = await supabaseAdmin
-        .from('archives')
-        .delete()
-        .eq('id', id);
-
-      if (deleteError) throw deleteError;
+      await supabaseAdmin.from('archives').delete().eq('id', id);
 
       return NextResponse.json({
         success: true,
-        data: {
-          restored_to: 'memo',
-          memo_content: archive.title
-        },
+        data: { restored_to: 'memo', memo_content: archive.title },
         meta: { timestamp: new Date().toISOString() }
       });
     }
@@ -203,7 +166,7 @@ export async function POST(
 }
 
 /**
- * DELETE: アーカイブ完全削除
+ * DELETE: アーカイブ完全削除（物理削除）
  */
 export async function DELETE(
   request: NextRequest,
@@ -211,25 +174,10 @@ export async function DELETE(
 ) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const authUserId = auth.userId;
+  const userId = auth.userId;
 
   try {
     const { id } = await params;
-
-    const { data: userRecord } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('google_account_id', authUserId)
-      .single();
-
-    if (!userRecord) {
-      return NextResponse.json(
-        { success: false, error: { code: 'USER_NOT_FOUND', message: 'ユーザーが見つかりません' } },
-        { status: 404 }
-      );
-    }
-
-    const userId = userRecord.id;
 
     const { error } = await supabaseAdmin
       .from('archives')

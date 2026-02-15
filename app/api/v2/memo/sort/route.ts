@@ -9,23 +9,9 @@ import type { UserProfile } from '@/types/database';
 export async function POST(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const authUserId = auth.userId;
+  const userId = auth.userId;
 
   try {
-    const { data: userRecord } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('google_account_id', authUserId)
-      .single();
-
-    if (!userRecord) {
-      return NextResponse.json(
-        { success: false, error: { code: 'USER_NOT_FOUND', message: 'ユーザーが見つかりません' } },
-        { status: 404 }
-      );
-    }
-
-    const userId = userRecord.id;
 
     // 雑メモを取得
     const { data: memo } = await supabaseAdmin
@@ -49,12 +35,12 @@ export async function POST(request: NextRequest) {
       .single();
 
     // Gemini API で整理提案
-    const candidates = await sortMemoWithAI(memo.content, profile as UserProfile | null);
+    const { candidates } = await sortMemoWithAI(memo.content, profile as UserProfile | null);
 
     // sorting_candidates_v2 に保存
     const { data: savedCandidates, error: insertError } = await supabaseAdmin
       .from('sorting_candidates_v2')
-      .insert(candidates.map(c => ({
+      .insert(candidates.map((c: { original_text: string; kind: string; title: string; suggested_due_date: string | null }) => ({
         user_id: userId,
         original_text: c.original_text,
         kind: c.kind,

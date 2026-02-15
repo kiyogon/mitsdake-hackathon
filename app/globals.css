@@ -69,8 +69,9 @@ body {
 /* カード */
 .card {
   background-color: var(--surface);
-  border-radius: 12px;
+  border-radius: 8px;
   padding: 16px;
+  border: 1px solid var(--divider);
 }
 
 /* チップ */
@@ -237,6 +238,44 @@ select:focus {
 
 .animate-toast-in {
   animation: toast-in 0.3s ease-out;
+}
+
+/* AIシマーアニメーション */
+@keyframes shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}
+
+.animate-shimmer {
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+/* T11-04: スワイプカード待機ヒントアニメーション */
+@keyframes swipe-hint {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(6px) rotate(0.5deg); }
+  75% { transform: translateX(-6px) rotate(-0.5deg); }
+}
+
+.animate-swipe-hint {
+  animation: swipe-hint 3s ease-in-out 2s 2;
+}
+
+/* T11-04: スワイプ確定時のfly-outアニメーション */
+@keyframes fly-out-right {
+  to { transform: translateX(120%) rotate(15deg); opacity: 0; }
+}
+
+@keyframes fly-out-left {
+  to { transform: translateX(-120%) rotate(-15deg); opacity: 0; }
+}
+
+.animate-fly-out-right {
+  animation: fly-out-right 0.3s ease-in forwards;
+}
+
+.animate-fly-out-left {
+  animation: fly-out-left 0.3s ease-in forwards;
 }
 
 /* メモヘッダー（PC版） */

@@ -3,41 +3,45 @@
 import { useState, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { TaskCard } from "@/components/task/TaskCard";
-import { Task } from "@/types/database";
 import { useTasksPageRealtime } from "@/lib/hooks/useRealtimeSync";
-import { useV1AllTasks } from "@/lib/hooks/use-queries-v2";
-
-const categories = ["すべて", "仕事", "プライベート", "その他"];
+import { useAuth } from "@/lib/hooks/useAuth";
+import { useTodos, useWaitingTodos, queryKeys } from "@/lib/hooks/use-queries-v2";
+import { syncedFetch } from "@/lib/sync/synced-fetch";
+import { useConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 export default function TasksPage() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const { showConfirm, ConfirmDialogElement } = useConfirmDialog();
 
-  // React Query hook (with staleTime caching)
-  const { data: tasksData, isLoading: loading, error: queryError } = useV1AllTasks();
+  // React Query hooks (active + waiting を取得)
+  const { data: activeTodos, isLoading: activeLoading, error: activeError } = useTodos();
+  const { data: waitingTodos, isLoading: waitingLoading, error: waitingError } = useWaitingTodos();
 
-  // Derived state from React Query
-  const tasks = (tasksData?.tasks || []) as unknown as Task[];
+  // Derived state: active + waiting を結合
+  const todos = [...(activeTodos || []), ...(waitingTodos || [])];
+  const loading = activeLoading || waitingLoading;
+  const queryError = activeError || waitingError;
   const error = queryError ? (queryError instanceof Error ? queryError.message : "エラーが発生しました") : null;
 
-  const [categoryFilter, setCategoryFilter] = useState("すべて");
+  const [statusFilter, setStatusFilter] = useState("すべて");
+  const statuses = ["すべて", "active", "waiting"];
 
   // Invalidate queries (used for refetch after mutations)
-  // await を除去してバックグラウンドで再フェッチ（UI即時更新）
   const fetchTasks = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ['v1'] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.todos });
+    queryClient.invalidateQueries({ queryKey: ['todos', 'waiting'] });
   }, [queryClient]);
 
-  // Supabase Realtimeでデータ変更を購読
-  useTasksPageRealtime(fetchTasks);
+  // Supabase Realtimeでデータ変更を購読（user_idでフィルタ）
+  useTasksPageRealtime(fetchTasks, user?.id);
 
   const handleComplete = async (id: string) => {
     try {
-      const res = await fetch(`/api/tasks/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "done" }),
+      const { ok } = await syncedFetch(`/api/v2/todos/${id}/complete`, {
+        method: "POST",
       });
-      if (!res.ok) throw new Error("更新に失敗しました");
+      if (!ok) throw new Error("更新に失敗しました");
       fetchTasks();
     } catch (err) {
       console.error(err);
@@ -45,19 +49,20 @@ export default function TasksPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("このタスクを削除しますか？")) return;
+    const confirmed = await showConfirm({ message: "このタスクを削除しますか？", variant: "danger" });
+    if (!confirmed) return;
     try {
-      const res = await fetch(`/api/tasks/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("削除に失敗しました");
+      const { ok } = await syncedFetch(`/api/v2/todos/${id}`, { method: "DELETE" });
+      if (!ok) throw new Error("削除に失敗しました");
       fetchTasks();
     } catch (err) {
       console.error(err);
     }
   };
 
-  const filteredTasks = tasks.filter((task) => {
-    if (categoryFilter === "すべて") return true;
-    return task.category === categoryFilter;
+  const filteredTodos = todos.filter((todo) => {
+    if (statusFilter === "すべて") return true;
+    return todo.status === statusFilter;
   });
 
   if (loading) {
@@ -83,26 +88,27 @@ export default function TasksPage() {
 
   return (
     <div className="p-4 lg:p-8">
-      {/* ヘッダー + カテゴリフィルター */}
+      {ConfirmDialogElement}
+      {/* ヘッダー + ステータスフィルター */}
       <div className="flex items-center gap-4 mb-4 lg:mb-6 flex-wrap">
         <h1 className="text-xl lg:text-[28px] font-bold text-text-primary">タスク</h1>
         <div className="flex gap-2 overflow-x-auto lg:overflow-visible">
-          {categories.map((cat) => (
+          {statuses.map((st) => (
             <button
-              key={cat}
-              onClick={() => setCategoryFilter(cat)}
+              key={st}
+              onClick={() => setStatusFilter(st)}
               className={`chip whitespace-nowrap ${
-                categoryFilter === cat ? "chip-active" : "chip-default"
+                statusFilter === st ? "chip-active" : "chip-default"
               }`}
             >
-              {cat}
+              {st === "すべて" ? st : st === "active" ? "アクティブ" : "待ち"}
             </button>
           ))}
         </div>
       </div>
 
       {/* タスクリスト */}
-      {filteredTasks.length === 0 ? (
+      {filteredTodos.length === 0 ? (
         <div className="text-center py-12">
           <p className="text-text-secondary">タスクがありません</p>
           <p className="text-sm text-text-secondary mt-2">
@@ -111,10 +117,10 @@ export default function TasksPage() {
         </div>
       ) : (
         <div>
-          {filteredTasks.map((task) => (
+          {filteredTodos.map((todo) => (
             <TaskCard
-              key={task.id}
-              task={task}
+              key={todo.id}
+              task={todo}
               onComplete={handleComplete}
               onDelete={handleDelete}
             />

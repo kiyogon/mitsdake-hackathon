@@ -35,6 +35,17 @@ export const LONG_STALE_TIME_MS = 60 * 1000; // 1分
 /** プリフェッチのstaleTime（ms） */
 export const PREFETCH_STALE_TIME_MS = 30 * 1000; // 30秒
 
+// ==================== IndexedDB / 同期 ====================
+
+/** IndexedDB バッチ書き込みのデバウンス遅延（ms） */
+export const INDEXEDDB_FLUSH_DEBOUNCE_MS = 300;
+
+/** Pending Queue 再送間隔（ms） */
+export const SYNC_RETRY_INTERVAL_MS = 30 * 1000; // 30秒
+
+/** Pending Queue 最大リトライ回数 */
+export const SYNC_MAX_RETRIES = 10;
+
 // ==================== API/ネットワーク ====================
 
 /** APIリクエストのタイムアウト（ms） */
@@ -51,6 +62,7 @@ export const DEBOUNCE = {
   TASK_EDIT: TASK_EDIT_DEBOUNCE_MS,
   REALTIME: REALTIME_DEBOUNCE_MS,
   FOCUS: FOCUS_DELAY_MS,
+  INDEXEDDB_FLUSH: INDEXEDDB_FLUSH_DEBOUNCE_MS,
 } as const;
 
 /** 全キャッシュ定数 */

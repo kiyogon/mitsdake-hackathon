@@ -1,72 +1,73 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { supabaseAdmin, requireAuth, getOrCreateUserId } from '@/lib/supabase/server';
-import { selectTodayTasks, TaskWithScore as ScoreInput } from '@/lib/utils/todayScore';
-import { todayString, nowTokyo } from '@/lib/utils/date';
-import { generateNextStepWithAI } from '@/lib/ai/gemini-v2';
-import { convertTodoToScoreTask } from '@/lib/utils/task-todo-converter';
-import { computeDueType } from '@/lib/utils/due-date';
+import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
+import { todayString } from '@/lib/utils/date';
 
 /**
  * POST: 今やる3つを再計算
- * タスクのスコアを計算し、上位3つをdaily_focus_v2に保存
- * 選択されたタスクの次の一手を生成
+ * T12-05: priority_score DESC → updated_at DESC → created_at DESC で上位3件を選出。
  */
 export async function POST(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const authUserId = auth.userId;
+  const userId = auth.userId;
 
   try {
     const supabase = supabaseAdmin;
     const today = todayString();
-    const now = nowTokyo();
 
-    // users テーブルの内部IDを取得
-    const userResult = await getOrCreateUserId(authUserId);
-    if (userResult.error) return userResult.error;
-    const internalUserId = userResult.userId;
+    // 7日放置除外: activeのみ対象、last_action_atが7日以内
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
-    // アクティブなtodosを取得
-    const { data: todos, error: fetchError } = await supabase
+    const { data: rawTodos, error: fetchError } = await supabase
       .from('todos')
       .select('*')
-      .eq('user_id', internalUserId)
-      .in('status', ['active', 'someday'])
-      .order('created_at', { ascending: false });
+      .eq('user_id', userId)
+      .eq('status', 'active')
+      .gte('last_action_at', sevenDaysAgo.toISOString());
 
-    if (fetchError) {
-      throw fetchError;
-    }
+    if (fetchError) throw fetchError;
 
-    if (!todos || todos.length === 0) {
-      return NextResponse.json({
-        message: 'アクティブなタスクがありません',
-        focus: [],
+    // T12-05: priority_score DESC → updated_at DESC → created_at DESC でソート
+    // T12-03によりpriority_scoreはNULL禁止のため、フォールバック不要
+    const scoredTodos = (rawTodos || [])
+      .sort((a, b) => {
+        const scoreDiff = (b.priority_score ?? 0) - (a.priority_score ?? 0);
+        if (scoreDiff !== 0) return scoreDiff;
+        const updatedDiff = new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+        if (updatedDiff !== 0) return updatedDiff;
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
       });
-    }
 
-    // TaskWithScore形式に変換
-    const tasksWithScores: ScoreInput[] = todos.map((todo) => ({
-      task: convertTodoToScoreTask(todo),
-      impactScore: undefined, // todosテーブルにはスコアがない
-    }));
+    // T13-09: タイトル正規化 + 完全一致 + 双方向部分一致で重複排除（高スコア優先）
+    const normalizeTitle = (t: string) => t.trim().replace(/\s+/g, ' ').toLowerCase();
+    const seenTitles: string[] = [];
+    const todos = scoredTodos.filter(t => {
+      const normalized = normalizeTitle(t.title);
+      // 完全一致チェック
+      if (seenTitles.includes(normalized)) return false;
+      // 双方向部分一致チェック（A contains B / B contains A）
+      const isDuplicate = seenTitles.some(seen =>
+        normalized.includes(seen) || seen.includes(normalized)
+      );
+      if (isDuplicate) return false;
+      seenTitles.push(normalized);
+      return true;
+    });
 
-    // selectTodayTasksで今やる3つを選択（ガードレール込み）
-    const selectedTasks = selectTodayTasks(tasksWithScores, now);
+    // T12-05: priority_score DESC 固定。urgencyはスコア6軸に含まれるため差し替え不要
+    const focusTodoIds = todos.slice(0, 3).map(t => t.id);
 
-    // 上位3つのタスクIDを取得
-    const focusTodoIds = selectedTasks.slice(0, 3).map((t) => t.task.id);
-
-    // daily_focus_v2を更新
+    // T12-05: 3件未満でもDB保存する（可変表示のため）
+    // daily_focus_v2を更新（upsert）
     const { data: existingFocus } = await supabase
       .from('daily_focus_v2')
       .select('id')
-      .eq('user_id', internalUserId)
+      .eq('user_id', userId)
       .eq('date', today)
       .single();
 
     if (existingFocus) {
-      // 既存レコードを更新
       await supabase
         .from('daily_focus_v2')
         .update({
@@ -75,148 +76,119 @@ export async function POST(request: NextRequest) {
         })
         .eq('id', existingFocus.id);
     } else {
-      // 新規レコードを作成
       await supabase
         .from('daily_focus_v2')
         .insert({
-          user_id: internalUserId,
+          user_id: userId,
           date: today,
           todo_ids: focusTodoIds,
         });
     }
 
-    // 選択された3つのタスク
-    const top3Tasks = selectedTasks.slice(0, 3);
+    // 選出されたTodoの詳細を返却
+    const focusTodos = focusTodoIds.map(id => {
+      const todo = todos.find(t => t.id === id);
+      return {
+        id: todo!.id,
+        title: todo!.title,
+        priority_score: todo!.priority_score,
+        next_step: todo!.next_step,
+        due_date: todo!.due_date,
+        estimate_min: todo!.estimate_min,
+      };
+    });
 
-    // 即座にレスポンスを返却（AI生成は待たない）
-    const responsePayload = {
-      message: '今やる3つを更新しました',
-      date: today,
-      focus: top3Tasks.map((st) => ({
-        id: st.task.id,
-        title: st.task.title,
-        score: Math.round(st.score * 100) / 100,
-        nextStep: st.task.next_step, // 既存の次の一手を返す（AI生成は後から）
-      })),
-      generatedNextSteps: 0, // バックグラウンドで生成するため0
-    };
-
-    // AI生成をバックグラウンドで実行（レスポンス返却後）
-    // Vercel Functions では即時実行の非同期関数で対応
-    (async () => {
-      const generatePromises = top3Tasks.map(async (st) => {
-        const todoId = st.task.id;
-        const title = st.task.title;
-
-        try {
-          // AIで新しい次の一手を生成
-          const nextStep = await generateNextStepWithAI(title, null);
-          // DB更新
-          await supabase
-            .from('todos')
-            .update({
-              next_step: nextStep,
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', todoId);
-        } catch (error) {
-          console.error(`Failed to generate next step for todo ${todoId} (background):`, error);
-        }
-      });
-
-      await Promise.all(generatePromises);
-    })();
-
-    return NextResponse.json(responsePayload);
+    return NextResponse.json({
+      success: true,
+      data: { date: today, focus: focusTodos },
+      meta: { timestamp: new Date().toISOString() }
+    });
   } catch (error) {
     console.error('POST /api/internal/calc-today-focus error:', error);
     return NextResponse.json(
-      { error: '今やる3つの計算に失敗しました' },
+      { success: false, error: { code: 'INTERNAL_ERROR', message: '今やる3つの計算に失敗しました' } },
       { status: 500 }
     );
   }
 }
 
 /**
- * GET: 現在の今やる3つを取得（スコア情報付き）
+ * GET: 現在の今やる3つを取得
  */
 export async function GET(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const authUserId = auth.userId;
+  const userId = auth.userId;
 
   try {
     const supabase = supabaseAdmin;
     const today = todayString();
 
-    // users テーブルの内部IDを取得
-    const userResult = await getOrCreateUserId(authUserId);
-    if (userResult.error) return userResult.error;
-    const internalUserId = userResult.userId;
-
-    // 今日のフォーカスを取得 (daily_focus_v2テーブル)
     const { data: focus, error: focusError } = await supabase
       .from('daily_focus_v2')
       .select('*')
-      .eq('user_id', internalUserId)
+      .eq('user_id', userId)
       .eq('date', today)
       .single();
 
-    if (focusError && focusError.code !== 'PGRST116') {
-      throw focusError;
-    }
+    if (focusError && focusError.code !== 'PGRST116') throw focusError;
 
     if (!focus) {
       return NextResponse.json({
-        date: today,
-        focus: [],
-        message: '今日のフォーカスがまだ設定されていません',
+        success: true,
+        data: { date: today, focus: [] },
+        meta: { timestamp: new Date().toISOString() }
       });
     }
 
-    // todo_idsからタスクIDリストを取得
     const todoIds = (focus.todo_ids || []) as string[];
 
     if (todoIds.length === 0) {
       return NextResponse.json({
-        date: today,
-        focus: [],
+        success: true,
+        data: { date: today, focus: [] },
+        meta: { timestamp: new Date().toISOString() }
       });
     }
 
-    // フォーカスtodosの詳細を取得
+    // T12-05: user_idとstatus=activeでフィルタし、非active/他ユーザーの混入を防ぐ
     const { data: todos, error: todosError } = await supabase
       .from('todos')
       .select('*')
-      .in('id', todoIds);
+      .in('id', todoIds)
+      .eq('user_id', userId)
+      .eq('status', 'active');
 
-    if (todosError) {
-      throw todosError;
-    }
+    if (todosError) throw todosError;
 
-    // todoIdsの順序を維持してソート
-    const orderedTasks = todoIds.map((id: string) => {
+    const orderedTodos = todoIds.map((id: string) => {
       const todo = todos?.find((t) => t.id === id);
       if (!todo) return null;
       return {
         id: todo.id,
         title: todo.title,
         status: todo.status,
-        dueType: computeDueType(todo.due_date),
-        estimateMin: null,
-        nextStep: todo.next_step,
-        scores: null,
+        priority_score: todo.priority_score,
+        due_date: todo.due_date,
+        estimate_min: todo.estimate_min,
+        next_step: todo.next_step,
+        project_tag_id: todo.project_tag_id,
       };
     }).filter(Boolean);
 
     return NextResponse.json({
-      date: today,
-      focus: orderedTasks,
+      success: true,
+      data: {
+        date: today,
+        focus: orderedTodos,
+        completed_count: focus.completed_count,
+      },
+      meta: { timestamp: new Date().toISOString() }
     });
   } catch (error) {
     console.error('GET /api/internal/calc-today-focus error:', error);
     return NextResponse.json(
-      { error: '今やる3つの取得に失敗しました' },
+      { success: false, error: { code: 'INTERNAL_ERROR', message: '今やる3つの取得に失敗しました' } },
       { status: 500 }
     );
   }

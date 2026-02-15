@@ -84,7 +84,7 @@ export function getDueLabel(dueType: DueType | string): string {
     case "tomorrow":
       return "明日";
     case "week":
-      return "今週";
+      return "来週";
     case "someday":
     default:
       return "いつか";

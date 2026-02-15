@@ -3,7 +3,9 @@
 import { useState, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useKnowledgePageRealtime } from "@/lib/hooks/useRealtimeSync";
-import { useV1Knowledge, useV1Tags } from "@/lib/hooks/use-queries-v2";
+import { useAuth } from "@/lib/hooks/useAuth";
+import { useKnowledge, useTags } from "@/lib/hooks/use-queries-v2";
+import { syncedFetch } from "@/lib/sync/synced-fetch";
 
 interface Tag {
   id: string;
@@ -27,11 +29,12 @@ const stages = [
 
 export default function KnowledgePage() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const [stageFilter, setStageFilter] = useState("all");
 
   // React Query hooks (with staleTime caching)
-  const { data: knowledgeData, isLoading: isKnowledgeLoading } = useV1Knowledge(stageFilter);
-  const { data: tagsData, isLoading: isTagsLoading } = useV1Tags();
+  const { data: knowledgeData, isLoading: isKnowledgeLoading } = useKnowledge(stageFilter);
+  const { data: tagsData, isLoading: isTagsLoading } = useTags();
 
   // Derived state from React Query
   const items = (knowledgeData || []) as KnowledgeItem[];
@@ -47,27 +50,27 @@ export default function KnowledgePage() {
   // Invalidate queries (used for refetch after mutations)
   // await を除去してバックグラウンドで再フェッチ（UI即時更新）
   const fetchItems = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ['v1', 'knowledge'] });
+    queryClient.invalidateQueries({ queryKey: ['knowledge'] });
   }, [queryClient]);
 
   const fetchTags = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ['v1', 'tags'] });
+    queryClient.invalidateQueries({ queryKey: ['tags'] });
   }, [queryClient]);
 
-  // Supabase Realtimeでデータ変更を購読
-  useKnowledgePageRealtime(fetchItems);
+  // Supabase Realtimeでデータ変更を購読（user_idでフィルタ）
+  useKnowledgePageRealtime(fetchItems, user?.id);
 
-  // デフォルトタグを初期化
+  // デフォルトタグを初期化（skipQueue: IDが必要）
   const initDefaultTags = async () => {
     try {
-      await fetch("/api/tags", { method: "PUT" });
+      await syncedFetch("/api/tags", { method: "PUT" }, { skipQueue: true });
       fetchTags();
     } catch (error) {
       console.error("Failed to init tags:", error);
     }
   };
 
-  // ナレッジを追加
+  // ナレッジを追加（skipQueue: IDが必要）
   const handleAddItem = async () => {
     if (!newTitle.trim()) {
       alert("タイトルを入力してください");
@@ -75,7 +78,7 @@ export default function KnowledgePage() {
     }
 
     try {
-      await fetch("/api/knowledge", {
+      await syncedFetch("/api/knowledge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -83,7 +86,7 @@ export default function KnowledgePage() {
           url: newUrl || null,
           stage: "trial",
         }),
-      });
+      }, { skipQueue: true });
       setNewTitle("");
       setNewUrl("");
       setShowNewForm(false);
@@ -97,7 +100,7 @@ export default function KnowledgePage() {
   // ナレッジを更新（ステージ昇格）
   const handlePromote = async (item: KnowledgeItem) => {
     try {
-      await fetch(`/api/knowledge/${item.id}`, {
+      await syncedFetch(`/api/knowledge/${item.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ stage: "proved" }),
@@ -113,23 +116,23 @@ export default function KnowledgePage() {
     if (!confirm("削除しますか？")) return;
 
     try {
-      await fetch(`/api/knowledge/${id}`, { method: "DELETE" });
+      await syncedFetch(`/api/knowledge/${id}`, { method: "DELETE" });
       fetchItems();
     } catch (error) {
       console.error("Failed to delete knowledge:", error);
     }
   };
 
-  // タグを追加
+  // タグを追加（skipQueue: IDが必要）
   const handleAddTag = async () => {
     if (!newTagName.trim()) return;
 
     try {
-      await fetch("/api/tags", {
+      await syncedFetch("/api/tags", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: newTagName }),
-      });
+      }, { skipQueue: true });
       setNewTagName("");
       fetchTags();
     } catch (error) {
@@ -142,7 +145,7 @@ export default function KnowledgePage() {
     if (!confirm("このタグを削除しますか？")) return;
 
     try {
-      await fetch(`/api/tags?id=${tagId}`, { method: "DELETE" });
+      await syncedFetch(`/api/tags?id=${tagId}`, { method: "DELETE" });
       fetchTags();
     } catch (error) {
       console.error("Failed to delete tag:", error);
@@ -174,7 +177,7 @@ export default function KnowledgePage() {
         >
           ＋ 新規
         </button>
-        <span className="text-text-secondary hidden lg:inline">|</span>
+        <span className="text-text-secondary">|</span>
         <div className="flex gap-2 overflow-x-auto lg:overflow-visible">
           {stages.map((stage) => (
             <button

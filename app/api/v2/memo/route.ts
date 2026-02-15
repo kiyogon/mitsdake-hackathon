@@ -7,23 +7,9 @@ import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 export async function GET(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const authUserId = auth.userId;
+  const userId = auth.userId;
 
   try {
-    const { data: userRecord } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('google_account_id', authUserId)
-      .single();
-
-    if (!userRecord) {
-      return NextResponse.json(
-        { success: false, error: { code: 'USER_NOT_FOUND', message: 'ユーザーが見つかりません' } },
-        { status: 404 }
-      );
-    }
-
-    const userId = userRecord.id;
 
     const { data: memo } = await supabaseAdmin
       .from('raw_memos')
@@ -51,31 +37,26 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const authUserId = auth.userId;
+  const userId = auth.userId;
 
   try {
-    const { data: userRecord } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('google_account_id', authUserId)
-      .single();
 
-    if (!userRecord) {
-      return NextResponse.json(
-        { success: false, error: { code: 'USER_NOT_FOUND', message: 'ユーザーが見つかりません' } },
-        { status: 404 }
-      );
-    }
-
-    const userId = userRecord.id;
     const body = await request.json();
     const { content } = body;
+
+    // H1修正: contentの型検証（string以外は400を返す）
+    if (typeof content !== 'string') {
+      return NextResponse.json(
+        { success: false, error: { code: 'BAD_REQUEST', message: 'contentは文字列で指定してください' } },
+        { status: 400 }
+      );
+    }
 
     const { data: memo, error } = await supabaseAdmin
       .from('raw_memos')
       .upsert({
         user_id: userId,
-        content: content || '',
+        content: content,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'user_id' })
       .select()

@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { DEFAULT_SCORING_PROMPT } from "@/lib/constants/scoring";
+import { DEFAULT_AI_ORGANIZED_PROFILE } from "@/lib/constants/profile";
 
 // デフォルトタグ
 const DEFAULT_TAGS = [
@@ -15,8 +17,33 @@ const DEFAULT_TAGS = [
   "その他",
 ];
 
+function getPublicOrigin(request: NextRequest): string {
+  const appUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
+  if (appUrl) {
+    try {
+      return new URL(appUrl).origin;
+    } catch {
+      // Ignore invalid APP_URL and fallback to forwarded headers
+    }
+  }
+
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  if (forwardedHost) {
+    return `${forwardedProto || "https"}://${forwardedHost}`;
+  }
+
+  const host = request.headers.get("host");
+  if (host) {
+    return `${request.nextUrl.protocol.replace(":", "")}://${host}`;
+  }
+
+  return request.nextUrl.origin;
+}
+
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
+  const publicOrigin = getPublicOrigin(request);
   const code = requestUrl.searchParams.get("code");
 
   console.log("Auth callback received, code:", code ? "present" : "missing");
@@ -45,7 +72,7 @@ export async function GET(request: NextRequest) {
     if (error) {
       console.error("Auth callback error:", error);
       // エラー時はログインページにリダイレクト
-      const url = new URL("/login", requestUrl.origin);
+      const url = new URL("/login", publicOrigin);
       url.searchParams.set("error", "access_denied");
       return NextResponse.redirect(url);
     }
@@ -61,7 +88,7 @@ export async function GET(request: NextRequest) {
     const userId = data.session?.user?.id;
     if (!userId) {
       console.error("No user ID in session");
-      return NextResponse.redirect(requestUrl.origin);
+      return NextResponse.redirect(new URL("/", publicOrigin));
     }
 
     // ユーザーレコードをupsert（初回ログイン時に作成）
@@ -127,7 +154,8 @@ export async function GET(request: NextRequest) {
       const { error: profileError } = await supabaseAdmin.from("user_profiles").insert({
         user_id: userId,
         profile_memo: "",
-        profile_summary: "",
+        ai_organized_profile: DEFAULT_AI_ORGANIZED_PROFILE,
+        scoring_prompt: DEFAULT_SCORING_PROMPT,
       });
 
       if (profileError) {
@@ -144,5 +172,5 @@ export async function GET(request: NextRequest) {
   }
 
   // 認証成功後はメイン画面にリダイレクト
-  return NextResponse.redirect(requestUrl.origin);
+  return NextResponse.redirect(new URL("/", publicOrigin));
 }

@@ -2,20 +2,13 @@
 
 import { useState, useEffect, use } from "react";
 import { useRouter } from "next/navigation";
-import { Task } from "@/types/database";
+import { Todo, TodoStatus } from "@/types/database";
+import { useConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { computeDueType, computeDueDate, getDueLabel, DueType } from "@/lib/utils/due-date";
 
-const categories = ["仕事", "プライベート", "その他"];
-const dueTypes = [
-  { value: "today", label: "今日" },
-  { value: "tomorrow", label: "明日" },
-  { value: "week", label: "今週" },
-  { value: "someday", label: "いつか" },
-];
-const statuses = [
+const statuses: { value: TodoStatus; label: string }[] = [
   { value: "active", label: "アクティブ" },
   { value: "waiting", label: "待ち" },
-  { value: "someday", label: "いつか" },
-  { value: "done", label: "完了" },
 ];
 
 interface PageProps {
@@ -25,40 +18,42 @@ interface PageProps {
 export default function TaskDetailPage({ params }: PageProps) {
   const { id } = use(params);
   const router = useRouter();
-  const [task, setTask] = useState<Task | null>(null);
+  const [todo, setTodo] = useState<Todo | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { showConfirm, ConfirmDialogElement } = useConfirmDialog();
 
   // フォーム状態
   const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("仕事");
   const [estimateMin, setEstimateMin] = useState<number | "">("");
-  const [dueType, setDueType] = useState("someday");
-  const [status, setStatus] = useState("active");
+  const [dueDate, setDueDate] = useState("");
+  const [status, setStatus] = useState<TodoStatus>("active");
 
   useEffect(() => {
-    fetchTask();
+    fetchTodo();
   }, [id]);
 
-  const fetchTask = async () => {
+  const fetchTodo = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/tasks/${id}`);
+      const res = await fetch(`/api/v2/todos/${id}`);
       if (!res.ok) {
         if (res.status === 404) {
-          setError("タスクが見つかりません");
+          setError("やることが見つかりません");
           return;
         }
-        throw new Error("タスクの取得に失敗しました");
+        throw new Error("やることの取得に失敗しました");
       }
-      const data = await res.json();
-      const t = data.task;
-      setTask(t);
+      const json = await res.json();
+      if (!json.success || !json.data?.todo) {
+        throw new Error("やることの取得に失敗しました");
+      }
+      const t: Todo = json.data.todo;
+      setTodo(t);
       setTitle(t.title);
-      setCategory(t.category);
       setEstimateMin(t.estimate_min || "");
-      setDueType(t.due_type);
+      setDueDate(t.due_date || "");
       setStatus(t.status);
     } catch (err) {
       setError(err instanceof Error ? err.message : "エラーが発生しました");
@@ -75,14 +70,13 @@ export default function TaskDetailPage({ params }: PageProps) {
 
     try {
       setSaving(true);
-      const res = await fetch(`/api/tasks/${id}`, {
+      const res = await fetch(`/api/v2/todos/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: title.trim(),
-          category,
           estimate_min: estimateMin === "" ? null : estimateMin,
-          due_type: dueType,
+          due_date: dueDate || null,
           status,
         }),
       });
@@ -97,11 +91,12 @@ export default function TaskDetailPage({ params }: PageProps) {
   };
 
   const handleDelete = async () => {
-    if (!confirm("このタスクを削除しますか？")) return;
+    const ok = await showConfirm({ message: "このやることを忘れますか？", variant: "danger" });
+    if (!ok) return;
 
     try {
       setSaving(true);
-      const res = await fetch(`/api/tasks/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/v2/todos/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("削除に失敗しました");
       router.push("/tasks");
     } catch (err) {
@@ -131,7 +126,7 @@ export default function TaskDetailPage({ params }: PageProps) {
           onClick={() => router.back()}
           className="flex items-center text-terracotta mb-4"
         >
-          ← 戻る
+          &larr; 戻る
         </button>
         <div className="card text-dusty">{error}</div>
       </div>
@@ -140,15 +135,16 @@ export default function TaskDetailPage({ params }: PageProps) {
 
   return (
     <div className="p-4">
+      {ConfirmDialogElement}
       {/* ヘッダー */}
       <div className="flex items-center mb-6">
         <button
           onClick={() => router.back()}
           className="flex items-center text-terracotta mr-4"
         >
-          ← 戻る
+          &larr; 戻る
         </button>
-        <h1 className="text-xl font-bold text-text-primary">タスク詳細</h1>
+        <h1 className="text-xl font-bold text-text-primary">やること詳細</h1>
       </div>
 
       {/* フォーム */}
@@ -162,22 +158,8 @@ export default function TaskDetailPage({ params }: PageProps) {
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="タスクのタイトル"
+            placeholder="やることのタイトル"
           />
-        </div>
-
-        {/* カテゴリ */}
-        <div>
-          <label className="block text-sm text-text-secondary mb-2">
-            カテゴリ
-          </label>
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
         </div>
 
         {/* 見積もり */}
@@ -196,16 +178,29 @@ export default function TaskDetailPage({ params }: PageProps) {
           />
         </div>
 
-        {/* 期限 */}
+        {/* T12-09: 期限4択チップ */}
         <div>
           <label className="block text-sm text-text-secondary mb-2">期限</label>
-          <select value={dueType} onChange={(e) => setDueType(e.target.value)}>
-            {dueTypes.map((dt) => (
-              <option key={dt.value} value={dt.value}>
-                {dt.label}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap gap-2">
+            {(["today", "tomorrow", "week", "someday"] as DueType[]).map((dt) => {
+              const currentType = dueDate ? computeDueType(dueDate) : "someday";
+              const isActive = currentType === dt || (dt === "someday" && !dueDate);
+              return (
+                <button
+                  key={dt}
+                  type="button"
+                  onClick={() => setDueDate(computeDueDate(dt) || "")}
+                  className={`text-sm px-4 py-2 rounded-full transition-colors ${
+                    isActive
+                      ? "bg-terracotta text-white"
+                      : "bg-gray-100 text-text-secondary hover:bg-gray-200"
+                  }`}
+                >
+                  {getDueLabel(dt)}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* ステータス */}
@@ -213,7 +208,7 @@ export default function TaskDetailPage({ params }: PageProps) {
           <label className="block text-sm text-text-secondary mb-2">
             ステータス
           </label>
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <select value={status} onChange={(e) => setStatus(e.target.value as TodoStatus)}>
             {statuses.map((s) => (
               <option key={s.value} value={s.value}>
                 {s.label}
@@ -222,22 +217,23 @@ export default function TaskDetailPage({ params }: PageProps) {
           </select>
         </div>
 
-        {/* AI生成項目（読み取り専用） */}
-        {task?.next_step && (
+        {/* 次の一手（読み取り専用） */}
+        {todo?.next_step && (
           <div className="card">
             <label className="block text-sm text-terracotta mb-2">
-              次の一手（AI生成）
+              次の一手
             </label>
-            <p className="text-text-primary">{task.next_step}</p>
+            <p className="text-text-primary">{todo.next_step}</p>
           </div>
         )}
 
-        {task?.completion_criteria && (
+        {/* 理由（読み取り専用） */}
+        {todo?.reason && (
           <div className="card">
             <label className="block text-sm text-terracotta mb-2">
-              完了条件（AI生成）
+              理由
             </label>
-            <p className="text-text-primary">{task.completion_criteria}</p>
+            <p className="text-text-primary">{todo.reason}</p>
           </div>
         )}
       </div>
@@ -249,7 +245,7 @@ export default function TaskDetailPage({ params }: PageProps) {
           disabled={saving}
           className="btn btn-danger flex-1"
         >
-          削除
+          忘れる
         </button>
         <button
           onClick={handleSave}

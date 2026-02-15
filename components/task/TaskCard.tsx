@@ -1,28 +1,24 @@
 "use client";
 
-import { Task } from "@/types/database";
+import { Todo } from "@/types/database";
 import { useRouter } from "next/navigation";
+import { computeDueType, getDueLabel as getDueLabelText } from "@/lib/utils/due-date";
 
 interface TaskCardProps {
-  task: Task;
+  task: Todo;
   onComplete?: (id: string) => void;
   onDelete?: (id: string) => void;
 }
 
-function getDueLabel(dueType: string): { label: string; className: string } {
+function getDueInfo(dueType: string): { label: string; className: string } {
+  const label = getDueLabelText(dueType);
   switch (dueType) {
     case "overdue":
-      return { label: "期限超過", className: "due-badge due-overdue" };
+      return { label, className: "due-badge due-overdue" };
     case "today":
-      return { label: "今日", className: "due-badge due-today" };
-    case "tomorrow":
-      return { label: "明日", className: "due-badge due-default" };
-    case "week":
-      return { label: "今週", className: "due-badge due-default" };
-    case "someday":
-      return { label: "いつか", className: "due-badge due-default" };
+      return { label, className: "due-badge due-today" };
     default:
-      return { label: "", className: "" };
+      return { label, className: "due-badge due-default" };
   }
 }
 
@@ -30,7 +26,7 @@ function getStatusLabel(status: string): { label: string; className: string } | 
   switch (status) {
     case "waiting":
       return { label: "待ち", className: "status-badge status-waiting" };
-    case "done":
+    case "completed":
       return { label: "完了", className: "status-badge status-done" };
     default:
       return null;
@@ -39,7 +35,8 @@ function getStatusLabel(status: string): { label: string; className: string } | 
 
 export function TaskCard({ task, onComplete, onDelete }: TaskCardProps) {
   const router = useRouter();
-  const dueInfo = getDueLabel(task.due_type);
+  const dueType = computeDueType(task.due_date);
+  const dueInfo = getDueInfo(dueType);
   const statusInfo = getStatusLabel(task.status);
 
   const handleClick = () => {
@@ -51,9 +48,6 @@ export function TaskCard({ task, onComplete, onDelete }: TaskCardProps) {
       className="card cursor-pointer hover:bg-opacity-80 transition-colors mb-3"
       onClick={handleClick}
     >
-      {/* カテゴリ */}
-      <div className="text-xs text-text-secondary mb-1">{task.category}</div>
-
       {/* タイトル */}
       <h3 className="text-base font-medium text-text-primary mb-2 line-clamp-2">
         {task.title}

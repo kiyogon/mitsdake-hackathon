@@ -58,8 +58,10 @@ export default function RootLayout({
       <body className="antialiased bg-cream">
         <Providers>
           <ServiceWorkerRegistration />
-          <TabNavigation />
-          <main className="pt-12 min-h-screen">{children}</main>
+          <div className="max-w-[430px] mx-auto relative">
+            <TabNavigation />
+            <main className="min-h-screen">{children}</main>
+          </div>
         </Providers>
       </body>
     </html>

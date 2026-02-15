@@ -93,7 +93,7 @@ describe("due-date utilities", () => {
       expect(getDueLabel("overdue")).toBe("期限切れ");
       expect(getDueLabel("today")).toBe("今日");
       expect(getDueLabel("tomorrow")).toBe("明日");
-      expect(getDueLabel("week")).toBe("今週");
+      expect(getDueLabel("week")).toBe("来週");
       expect(getDueLabel("someday")).toBe("いつか");
     });
 

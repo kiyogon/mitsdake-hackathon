@@ -1,20 +1,25 @@
 /**
- * Gemini API クライアント
- * AI機能のバックエンドとしてGemini APIを使用
+ * Gemini API クライアント（SDK + モデルフォールバック）
+ *
+ * 参照: 20260131mogi/lib/gemini.ts
+ * 仕様: docs/feedback/feedback_2026-02-15-1146GeminiAPI実装指示書.md
  */
 
+import { GoogleGenerativeAI } from '@google/generative-ai';
 import { getSystemPrompt } from './prompts';
 
 // ==================== 設定 ====================
 
-const GEMINI_API_URL =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
+const API_KEY = process.env.GEMINI_API_KEY;
 
-export interface GeminiConfig {
-  apiKey: string;
-  maxRetries?: number;
-  retryDelayMs?: number;
-}
+/**
+ * モデル候補（優先順に試行）
+ * 先頭モデルが503/429でダウンしている場合、次のモデルへフォールバック
+ */
+const MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+];
 
 // ==================== エラー ====================
 
@@ -29,128 +34,104 @@ export class GeminiAPIError extends Error {
   }
 }
 
-// ==================== レスポンス型 ====================
+// ==================== SDK クライアント ====================
 
-interface GeminiResponse {
-  candidates?: Array<{
-    content?: {
-      parts?: Array<{
-        text?: string;
-      }>;
-    };
-    finishReason?: string;
-  }>;
-  error?: {
-    code: number;
-    message: string;
-    status: string;
+/**
+ * 指定インデックスのモデルを取得（SDK）
+ */
+function getGeminiModel(modelIndex = 0) {
+  if (!API_KEY) {
+    throw new GeminiAPIError(
+      'GEMINI_API_KEY が設定されていません。.env.local に GEMINI_API_KEY を設定してください。'
+    );
+  }
+  const modelName = MODELS[modelIndex] || MODELS[MODELS.length - 1];
+  const genAI = new GoogleGenerativeAI(API_KEY);
+  return {
+    model: genAI.getGenerativeModel({
+      model: modelName,
+      generationConfig: {
+        responseMimeType: 'application/json',
+      },
+    }),
+    modelName,
   };
 }
 
-// ==================== クライアント ====================
+/**
+ * フォールバック判定: 503/429/overloaded なら次モデルへ
+ */
+function isRetryableError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.includes('503') || msg.includes('429') || msg.includes('overloaded');
+}
+
+// ==================== メイン API ====================
+
+export interface GeminiConfig {
+  apiKey?: string;
+  maxRetries?: number;
+  retryDelayMs?: number;
+}
 
 /**
- * Gemini APIにプロンプトを送信してレスポンスを取得
+ * Gemini APIをモデルフォールバック付きで呼び出す
+ *
+ * - モデル候補を順に試行（gemini-2.5-flash → gemini-2.0-flash）
+ * - 503/429/overloaded は次モデルへフォールバック
+ * - その他エラーは即時失敗
+ * - responseMimeType: "application/json" を常時設定
  */
-export async function callGemini(
+export async function callGeminiWithFallback(
   prompt: string,
-  config: GeminiConfig
+  _config?: Partial<GeminiConfig>
 ): Promise<string> {
-  const { apiKey, maxRetries = 3, retryDelayMs = 1000 } = config;
-
-  if (!apiKey) {
-    throw new GeminiAPIError('GEMINI_API_KEY is not configured');
+  if (!API_KEY) {
+    throw new GeminiAPIError(
+      'GEMINI_API_KEY is not configured. Please set it in .env.local'
+    );
   }
 
   const systemPrompt = getSystemPrompt();
+  const fullPrompt = `${systemPrompt}\n\n${prompt}`;
 
-  const requestBody = {
-    contents: [
-      {
-        parts: [
-          {
-            text: `${systemPrompt}\n\n${prompt}`,
-          },
-        ],
-      },
-    ],
-    generationConfig: {
-      temperature: 0.7,
-      topK: 40,
-      topP: 0.95,
-      maxOutputTokens: 2048,
-    },
-  };
+  let lastError: unknown;
 
-  let lastError: Error | undefined;
-
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
+  for (let i = 0; i < MODELS.length; i++) {
     try {
-      const response = await fetch(`${GEMINI_API_URL}?key=${apiKey}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(requestBody),
-      });
-
-      const data: GeminiResponse = await response.json();
-
-      if (!response.ok) {
-        throw new GeminiAPIError(
-          data.error?.message || 'Gemini API error',
-          response.status,
-          data.error
-        );
-      }
-
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      const { model, modelName } = getGeminiModel(i);
+      const result = await model.generateContent(fullPrompt);
+      const text = result.response.text();
 
       if (!text) {
         throw new GeminiAPIError('Empty response from Gemini API');
       }
 
       return text;
-    } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error));
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
 
-      // リトライ可能なエラーかチェック
-      if (error instanceof GeminiAPIError) {
-        // 4xxエラーはリトライしない
-        if (error.status && error.status >= 400 && error.status < 500) {
-          throw error;
-        }
+      if (isRetryableError(err)) {
+        // G-04: フォールバック発生時のログ（モデル名と理由を記録）
+        console.warn(
+          `[Gemini] Model ${i}/${MODELS.length - 1} (${MODELS[i]}) failed: ${msg} → trying next model`
+        );
+        continue;
       }
 
-      // 最後の試行でなければ待機してリトライ
-      if (attempt < maxRetries - 1) {
-        await sleep(retryDelayMs * (attempt + 1));
-      }
+      // リトライ不可なエラーは即時失敗
+      throw err instanceof GeminiAPIError
+        ? err
+        : new GeminiAPIError(msg, undefined, err);
     }
   }
 
-  throw lastError || new GeminiAPIError('Unknown error after retries');
-}
-
-// ==================== ユーティリティ ====================
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/**
- * Gemini APIを呼び出す
- * GEMINI_API_KEYが未設定の場合はエラーをスロー
- */
-export async function callGeminiWithFallback(
-  prompt: string,
-  config?: Partial<GeminiConfig>
-): Promise<string> {
-  const apiKey = config?.apiKey || process.env.GEMINI_API_KEY;
-
-  if (!apiKey) {
-    throw new GeminiAPIError('GEMINI_API_KEY is not configured. Please set it in .env.local');
-  }
-
-  return await callGemini(prompt, { ...config, apiKey });
+  throw lastError instanceof GeminiAPIError
+    ? lastError
+    : new GeminiAPIError(
+        'すべてのモデルが利用できません',
+        undefined,
+        lastError
+      );
 }

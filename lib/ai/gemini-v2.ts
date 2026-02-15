@@ -3,53 +3,12 @@
  * Gemini API を使用した新コンセプト向けAI関数
  */
 
-import { callGeminiWithFallback, GeminiAPIError } from './client';
-import type { Todo, UserProfile, SortingCandidateV2 } from '@/types/database';
+import { callGeminiWithFallback } from './client';
+import { extractJsonFromResponse } from './parser';
+import type { UserProfile } from '@/types/database';
+import { resolveScoringPrompt } from '@/lib/constants/scoring';
 
 // ==================== プロンプト ====================
-
-const SELECT_DAILY_FOCUS_PROMPT = `
-あなたはタスク管理のエキスパートです。GTDとタスク管理の概念に基づき、
-以下のやることリストから「今やるべき3つ」を選んでください。
-
-【選定基準】
-1. 早めに手を付けるべきものを優先
-   - 期限が近いもの
-   - 長期間放置されているもの
-2. ユーザーがやりたくなさそうなものを優先
-   - 億劫そうなタスク
-   - 先延ばしにしがちなタスク
-
-【ユーザープロファイル】
-{profileSummary}
-
-【やることリスト】
-{todoList}
-
-【出力形式】
-JSON形式で3件のtodo_idを返してください。他の説明は不要です。
-{"todo_ids": ["id1", "id2", "id3"]}
-`;
-
-const GENERATE_NEXT_STEP_PROMPT = `
-あなたはタスク実行のコーチです。
-以下のやることを始めるための「最初の一手（Baby Step）」を提案してください。
-
-【やること】
-{todoTitle}
-
-【ユーザープロファイル】
-{profileSummary}
-
-【要件】
-- 5分以内で完了できる具体的な行動
-- 道具や場所を明示（例: "Notionを開いて"、"メールアプリで"）
-- 成果物を明示（例: "タイトルを書く"、"1件送る"）
-
-【出力形式】
-JSON形式で返してください。他の説明は不要です。
-{"next_step": "具体的な行動"}
-`;
 
 const SORT_MEMO_PROMPT = `
 あなたはメモ整理のエキスパートです。
@@ -61,6 +20,9 @@ const SORT_MEMO_PROMPT = `
 【ユーザープロファイル】
 {profileSummary}
 
+【スコアリング設定】
+{scoringPrompt}
+
 【抽出ルール】
 - やること: 行動を伴うもの、期限があるもの
 - ノート: 知識、参考情報、レシピなど
@@ -70,6 +32,17 @@ const SORT_MEMO_PROMPT = `
   - "今度の土曜日" → 次の土曜日
   - "来週" → 来週の月曜日
   - 認識できない場合は null
+- やること候補にはスコアリング情報を付与:
+  - score_breakdown: 6軸スコア（各0-100整数）
+    - due: 期限緊急度（期限なし=0、今日=100、明日=80、今週=50）
+    - impact: ビジネス・キャリア・生活への影響度
+    - urgency: 期限以外の緊急性
+    - ease: 取り掛かりやすさ（短時間で着手できるほど高い）
+    - project_priority: 案件の重要度
+    - independence: 独立性（他者依存が少ないほど高い）
+  - priority_score: 6軸の平均値（round）
+  - next_step: 最初の一手（5分以内で完了できる具体的な行動）
+  - reason: このタスクを優先すべき理由（1文）
 
 【今日の日付】
 {today}
@@ -82,7 +55,11 @@ JSON形式で返してください。他の説明は不要です。
       "original_text": "元のテキスト",
       "kind": "todo" または "note",
       "title": "抽出されたタイトル",
-      "suggested_due_date": "YYYY-MM-DD" または null
+      "suggested_due_date": "YYYY-MM-DD" または null,
+      "score_breakdown": {"due": 50, "impact": 60, "urgency": 40, "ease": 70, "project_priority": 30, "independence": 80},
+      "priority_score": 55,
+      "next_step": "具体的な最初の一手（todoの場合のみ）",
+      "reason": "優先理由（todoの場合のみ）"
     }
   ]
 }
@@ -90,36 +67,31 @@ JSON形式で返してください。他の説明は不要です。
 
 // ==================== 型定義 ====================
 
-interface SelectDailyFocusResponse {
-  todo_ids: string[];
-}
-
-interface NextStepResponse {
-  next_step: string;
-}
-
 interface SortMemoResponse {
   candidates: Array<{
     original_text: string;
     kind: 'todo' | 'note';
     title: string;
     suggested_due_date: string | null;
+    score_breakdown?: { due: number; impact: number; urgency: number; ease: number; project_priority: number; independence: number };
+    priority_score?: number;
+    next_step?: string;
+    reason?: string;
   }>;
 }
 
 // ==================== ユーティリティ ====================
 
 /**
- * 安全なJSONパース（AIレスポンスのマークダウンコードブロックを除去）
+ * 安全なJSONパース（共通ユーティリティ extractJsonFromResponse を使用）
+ * 失敗時は raw レスポンスを warn ログに残して null を返す
  */
 function safeParseJson<T = unknown>(text: string): T | null {
   try {
-    const cleaned = text
-      .replace(/```json\n?/g, '')
-      .replace(/```\n?/g, '')
-      .trim();
-    return JSON.parse(cleaned) as T;
-  } catch {
+    const jsonStr = extractJsonFromResponse(text);
+    return JSON.parse(jsonStr) as T;
+  } catch (err) {
+    console.warn('[Gemini] JSON parse failed:', err instanceof Error ? err.message : err, '| raw:', text.slice(0, 200));
     return null;
   }
 }
@@ -127,79 +99,19 @@ function safeParseJson<T = unknown>(text: string): T | null {
 // ==================== AI関数 ====================
 
 /**
- * 3つだけ選定（AIで今日やるべき3つを選ぶ）
- */
-export async function selectDailyFocusWithAI(
-  todos: Todo[],
-  profile: UserProfile | null
-): Promise<string[]> {
-  const todoList = todos.map(t => ({
-    id: t.id,
-    title: t.title,
-    due_date: t.due_date,
-    last_action_at: t.last_action_at,
-  }));
-
-  const prompt = SELECT_DAILY_FOCUS_PROMPT
-    .replace('{profileSummary}', profile?.profile_summary || '（プロファイル未設定）')
-    .replace('{todoList}', JSON.stringify(todoList, null, 2));
-
-  try {
-    const text = await callGeminiWithFallback(prompt);
-    const json = safeParseJson<SelectDailyFocusResponse>(text);
-
-    if (!json || !Array.isArray(json.todo_ids)) {
-      console.error('Invalid AI response for selectDailyFocus:', text);
-      // フォールバック: 最初の3件を返す
-      return todos.slice(0, 3).map(t => t.id);
-    }
-
-    return json.todo_ids;
-  } catch (error) {
-    console.error('AI selection failed:', error);
-    // フォールバック: 最初の3件を返す
-    return todos.slice(0, 3).map(t => t.id);
-  }
-}
-
-/**
- * 次の一手生成（AIで具体的なBaby Stepを提案）
- */
-export async function generateNextStepWithAI(
-  title: string,
-  profile: UserProfile | null
-): Promise<string> {
-  const prompt = GENERATE_NEXT_STEP_PROMPT
-    .replace('{todoTitle}', title)
-    .replace('{profileSummary}', profile?.profile_summary || '（プロファイル未設定）');
-
-  try {
-    const text = await callGeminiWithFallback(prompt);
-    const json = safeParseJson<NextStepResponse>(text);
-
-    if (!json || !json.next_step) {
-      console.error('Invalid AI response for generateNextStep:', text);
-      return `「${title}」を始める準備をする`;  // フォールバック
-    }
-
-    return json.next_step;
-  } catch (error) {
-    console.error('AI next step generation failed:', error);
-    return `「${title}」を始める準備をする`;  // フォールバック
-  }
-}
-
-/**
  * 雑メモ整理（AIでやること/ノートを抽出）
+ * T13-03: 戻り値を { candidates, aiSuccess } に変更。失敗を無音化しない。
  */
 export async function sortMemoWithAI(
   content: string,
-  profile: UserProfile | null
-): Promise<SortMemoResponse['candidates']> {
+  profile: UserProfile | null,
+  scoringPrompt?: string
+): Promise<{ candidates: SortMemoResponse['candidates']; aiSuccess: boolean }> {
   const today = new Date().toISOString().split('T')[0];
   const prompt = SORT_MEMO_PROMPT
     .replace('{rawMemoContent}', content)
-    .replace('{profileSummary}', profile?.profile_summary || '（プロファイル未設定）')
+    .replace('{profileSummary}', profile?.ai_organized_profile || '（プロファイル未設定）')
+    .replace('{scoringPrompt}', resolveScoringPrompt(scoringPrompt))
     .replace('{today}', today);
 
   try {
@@ -208,13 +120,13 @@ export async function sortMemoWithAI(
 
     if (!json || !Array.isArray(json.candidates)) {
       console.error('Invalid AI response for sortMemo:', text);
-      return [];  // フォールバック: 空配列
+      return { candidates: [], aiSuccess: false };
     }
 
-    return json.candidates;
+    return { candidates: json.candidates, aiSuccess: true };
   } catch (error) {
     console.error('AI sort memo failed:', error);
-    return [];  // フォールバック: 空配列
+    return { candidates: [], aiSuccess: false };
   }
 }
 
@@ -227,21 +139,31 @@ export async function summarizeProfileWithAI(profileMemo: string): Promise<strin
 
 /**
  * 【AI】プロフィール整理（Phase 3 新規）
- * 出力は150文字以内に制限（REQ-007: 3つだけ選定の参考情報として活用しやすい長さ）
+ * 出力はコンパクトな構造化メモに制限
  */
-const MAX_PROFILE_LENGTH = 150;
+const MAX_PROFILE_LENGTH = 220;
 
 export async function organizeProfileWithAI(profileMemo: string): Promise<string> {
   const prompt = `
-以下のプロフィールメモを整理してください。
-やること選定の参考になるよう、性格や作業スタイルの特徴を簡潔にまとめてください。
+以下のプロフィールメモから、タスク判断に必要な最小情報だけを抽出して構造化してください。
+推測で情報を足さず、入力にある事実だけを書くこと。
 
 【プロフィールメモ】
 ${profileMemo}
 
+【要件】
+- 長文説明は不要。短く、機械が参照しやすい構造にする
+- 1項目は1行
+- 必須で含める項目:
+  - 基本: 年齢（あれば）/職種/働き方
+  - 案件: 案件名と役割（複数ある場合は全件）
+  - 優先軸: 作業判断に使える軸を1〜2行
+
 【出力形式】
 JSON形式で返してください。他の説明は不要です。
-{"ai_organized_profile": "整理されたプロフィール（150文字以内）"}
+{
+  "ai_organized_profile": "基本\\n- 40歳 / フリーランスエンジニア / 複業\\n案件\\n- A社: AIコンサル\\n- B社: DXコンサル\\n- C社: プロトタイプ開発\\n優先軸\\n- 案件切替コストを下げる\\n- 最初の一手が明確なタスクを優先"
+}
 `;
 
   try {
@@ -252,7 +174,7 @@ JSON形式で返してください。他の説明は不要です。
       return profileMemo.slice(0, MAX_PROFILE_LENGTH);  // フォールバック
     }
 
-    // AI応答が150文字を超えた場合も切り捨て
+    // AI応答が上限を超えた場合は切り捨て
     const result = json.ai_organized_profile;
     if (result.length > MAX_PROFILE_LENGTH) {
       console.warn(`AI organized profile exceeded ${MAX_PROFILE_LENGTH} chars, truncating`);

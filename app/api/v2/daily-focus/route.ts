@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
+import { todayString } from '@/lib/utils/date';
 
 /**
  * GET: 今日の3つだけ取得
@@ -7,24 +8,10 @@ import { supabaseAdmin, requireAuth } from '@/lib/supabase/server';
 export async function GET(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth.error) return auth.error;
-  const authUserId = auth.userId;
+  const userId = auth.userId;
 
   try {
-    const { data: userRecord } = await supabaseAdmin
-      .from('users')
-      .select('id')
-      .eq('google_account_id', authUserId)
-      .single();
-
-    if (!userRecord) {
-      return NextResponse.json(
-        { success: false, error: { code: 'USER_NOT_FOUND', message: 'ユーザーが見つかりません' } },
-        { status: 404 }
-      );
-    }
-
-    const userId = userRecord.id;
-    const today = new Date().toISOString().split('T')[0];
+    const today = todayString();
 
     const { data: focus } = await supabaseAdmin
       .from('daily_focus_v2')

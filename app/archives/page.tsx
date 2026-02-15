@@ -194,9 +194,9 @@ export default function ArchivesPage() {
 
                     <p className="text-xs text-text-secondary">
                       {formatDate(archive.archived_at)}
-                      {archive.previous_status && (
+                      {archive.source_type && (
                         <span className="ml-2">
-                          (元: {archive.previous_status === "active" ? "Today" : archive.previous_status === "waiting" ? "Waiting" : archive.previous_status})
+                          ({archive.source_type === "todo" ? "やるかも" : archive.source_type === "note" ? "ノート" : "仕分け候補"})
                         </span>
                       )}
                     </p>

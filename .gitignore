@@ -24,5 +24,13 @@ tests/e2e/.auth/user.json
 /blob-report/
 /playwright/.cache/
 
-# MCP (personal config)
+# Claude Code
+.claude/
+
+# MCP / Vercel (personal config)
 .mcp.json
+.vercel
+
+# Build cache
+tsconfig.tsbuildinfo
+next-env.d.ts
